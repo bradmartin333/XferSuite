@@ -6,7 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Changed
+### Added
+
+- Fingerprint plots now have a stats table below the plot, with a row for all selected prints and one per print. It shows the count, mean X/Y error, 3σ X/Y, best-fit rotation (µrad) and scale (ppm), residual 3σ after removing that fit, and the principal axes of the error spread. The table covers the devices drawn on the plot, those within the thresholds.
+- Angleprint plots have the same table for angle error: count, mean, 3σ, minimum and maximum.
+- Both windows show how the plot is scaled: the vector length per µm for Fingerprint, and the marker size per unit of angle error for Angleprint. Fingerprint also shows the median that was removed.
+- A "Copy Stats" button copies the table, with the file name and thresholds, as tab-separated text for pasting into Excel when comparing tools against a baseline.
 
 - `RemoveMedianError` now defaults to `True` for Fingerprint plots.
 - Resolve all VisualStudio warnings in the codebase.

@@ -195,6 +195,53 @@ namespace XferSuite.Apps.InlinePositions
             anglePlot.Axes.Add(myXaxis);
             anglePlot.Axes.Add(myYaxis);
             plot.Model = anglePlot;
+
+            UpdateStats(loopSet, printData);
+        }
+
+        private static readonly string[] StatsHeaders = new string[]
+        {
+            "Print", "N", "Mean Angle Error", "3σ Angle Error", "Min Angle Error", "Max Angle Error"
+        };
+
+        /// <summary>Summarises the plotted (passing) positions of the selected prints, all together and per print</summary>
+        private void UpdateStats(List<int> loopSet, Metro.Position[][] printData)
+        {
+            List<string[]> rows = new List<string[]>();
+            List<Metro.Position> all = new List<Metro.Position>();
+            foreach (int idx in loopSet)
+            {
+                all.AddRange(printData[idx]);
+                rows.Add(StatsRow(PrintList.Items[idx].ToString(), Placement.summarizeAngle(printData[idx])));
+            }
+            rows.Insert(0, StatsRow("All Selected", Placement.summarizeAngle(all.ToArray())));
+            StatsTable.Fill(statsGrid, StatsHeaders, rows);
+
+            lblScale.Text = string.Format("Marker scale{0}Radius = {1:0.###} x{0}|angle error| px{0}{0}Blue: positive{0}Red: negative{0}{0}Stats use devices{0}within thresholds",
+                Environment.NewLine, PointMagnitude);
+        }
+
+        private static string[] StatsRow(string name, Placement.AngleSummary s)
+        {
+            return new string[]
+            {
+                name,
+                s.Count.ToString(),
+                StatsTable.Format(s.Mean, "F4"),
+                StatsTable.Format(s.ThreeSig, "F4"),
+                StatsTable.Format(s.Min, "F4"),
+                StatsTable.Format(s.Max, "F4"),
+            };
+        }
+
+        private void BtnCopyStats_Click(object sender, EventArgs e)
+        {
+            StatsTable.CopyToClipboard(statsGrid, new string[]
+            {
+                "File\t" + Text,
+                "Threshold X (µm)\t" + ThresholdX,
+                "Threshold Y (µm)\t" + ThresholdY,
+            });
         }
 
         private ScatterSeries PlotAngle(Metro.Position pos, int idx)
