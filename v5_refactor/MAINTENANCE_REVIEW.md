@@ -21,10 +21,6 @@
 - Problem: `WebClient.DownloadString` runs synchronously in `MainMenu_Load`. On tool PCs with flaky DNS, the main menu can freeze until the request times out (default 100 s).
 - Fix: Run the check on a background task and update the button with `BeginInvoke`. It looks identical to the user.
 
-**"Click to update" keeps running after `Application.Exit()`** (Low)
-- Where: `Settings.cs:36-44`.
-- Problem: There is no `return` after `Application.Exit()`.
-
 ---
 
 ## Robustness, resource hygiene & performance (no visible change)

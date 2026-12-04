@@ -20,3 +20,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Inline Positions, Fingerprint and Angleprint windows no longer crash when every position is missing or filtered out.
 - The Camera viewer no longer leaks memory with every video frame, so it can stay open for long sessions without slowing down or crashing.
 - The Camera viewer no longer rewrites its session-memory file continuously while the window is dragged. It saves when a move or resize ends and when the window closes.
+- Clicking "Click here to update" no longer runs another update check after the installer has been launched and the app is closing.

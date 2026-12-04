@@ -36,6 +36,7 @@ namespace XferSuite
                 {
                     PerformUpdate();
                     Application.Exit();
+                    return;
                 }
                 catch (Exception)
                 {
