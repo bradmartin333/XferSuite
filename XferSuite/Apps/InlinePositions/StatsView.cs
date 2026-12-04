@@ -1,7 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 
@@ -9,22 +11,27 @@ namespace XferSuite.Apps.InlinePositions
 {
     /// <summary>
     /// The stats area below the Fingerprint and Angleprint plots: a print number table, then a
-    /// small table per stat with its colour bar beside it. The tables share one scrollbar so
-    /// their rows stay lined up.
+    /// small table per stat with its colour bar beside it (or a compass for axis directions).
+    /// The tables share one scrollbar so their rows stay lined up.
     /// </summary>
     internal class StatsView : UserControl
     {
         private const int HeaderHeight = 34;
+        private const int RowHeight = 30;
         private const int PrintColumnWidth = 44;
 
         private readonly TableLayoutPanel _Layout;
         private readonly VScrollBar _Scroll;
         private readonly Panel _ScrollHost;
         private readonly List<DataGridView> _Grids = new List<DataGridView>();
+        /// <summary>One per column, null for columns without a colour bar</summary>
         private readonly List<ColorBar> _Bars = new List<ColorBar>();
         private StatsTable.Column[] _Columns;
         private List<KeyValuePair<string, double[]>> _Rows = new List<KeyValuePair<string, double[]>>();
         private bool _Syncing;
+
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        private static extern int SetWindowTheme(IntPtr hWnd, string appName, string idList);
 
         public StatsView()
         {
@@ -33,6 +40,9 @@ namespace XferSuite.Apps.InlinePositions
             // Sits below the header row like a grid's own scrollbar
             _Scroll = new VScrollBar { Dock = DockStyle.Fill };
             _Scroll.ValueChanged += (s, e) => ScrollTo(_Scroll.Value);
+            // The classic look keeps the track and arrows on screen, where the Windows 11 style
+            // shrinks to a thin line until hovered
+            _Scroll.HandleCreated += (s, e) => SetWindowTheme(_Scroll.Handle, "", "");
             _ScrollHost = new Panel
             {
                 Dock = DockStyle.Right,
@@ -63,7 +73,7 @@ namespace XferSuite.Apps.InlinePositions
                 StatsTable.Range range = StatsTable.Range.Of(values);
                 Fill(_Grids[i + 1], values.Select(v => StatsTable.Format(v, column.Format)).ToArray(),
                     r => StatsTable.ColorAt(values[r], column.Shading, range));
-                _Bars[i].SetRange(column, range);
+                _Bars[i]?.SetRange(column, range);
             }
             _Layout.ResumeLayout();
             UpdateScroll();
@@ -84,7 +94,7 @@ namespace XferSuite.Apps.InlinePositions
             grid.ClearSelection();
         }
 
-        /// <summary>Lays out the print table, then a table and colour bar for each column</summary>
+        /// <summary>Lays out the print table, then a table (and colour bar where it has one) for each column</summary>
         private void Build(StatsTable.Column[] columns)
         {
             _Columns = columns;
@@ -92,28 +102,39 @@ namespace XferSuite.Apps.InlinePositions
             _Layout.Controls.Clear();
             _Layout.ColumnStyles.Clear();
             foreach (DataGridView grid in _Grids) grid.Dispose();
-            foreach (ColorBar bar in _Bars) bar.Dispose();
+            foreach (ColorBar bar in _Bars) bar?.Dispose();
             _Grids.Clear();
             _Bars.Clear();
 
-            _Layout.ColumnCount = 1 + columns.Length * 2;
+            _Layout.ColumnCount = 1 + columns.Length + columns.Count(HasBar);
             _Layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PrintColumnWidth));
-            AddGrid("Print", 0, true);
+            int layoutColumn = 0;
+            AddGrid("Print", layoutColumn++, true);
             for (int i = 0; i < columns.Length; i++)
             {
                 _Layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F / columns.Length));
-                _Layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-                // The first stat table shares its left line with the print table
-                AddGrid(columns[i].Header, 1 + i * 2, i > 0);
-                ColorBar bar = new ColorBar { Dock = DockStyle.Fill, Margin = Padding.Empty };
+                // A table right after another table shares its left line with it
+                bool afterBar = i > 0 && HasBar(columns[i - 1]);
+                DataGridView grid = AddGrid(columns[i].Header, layoutColumn++, afterBar);
+                if (columns[i].Shading == StatsTable.Shading.Compass)
+                    grid.CellPainting += CompassCell_Painting;
+
+                ColorBar bar = null;
+                if (HasBar(columns[i]))
+                {
+                    _Layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                    bar = new ColorBar { Dock = DockStyle.Fill, Margin = Padding.Empty };
+                    _Layout.Controls.Add(bar, layoutColumn++, 0);
+                }
                 _Bars.Add(bar);
-                _Layout.Controls.Add(bar, 2 + i * 2, 0);
             }
             _Layout.ResumeLayout();
         }
 
+        private static bool HasBar(StatsTable.Column column) => column.Shading != StatsTable.Shading.Compass;
+
         /// <param name="leftLine">False when the table to the left already draws the line between them</param>
-        private void AddGrid(string header, int column, bool leftLine)
+        private DataGridView AddGrid(string header, int column, bool leftLine)
         {
             DataGridView grid = new DataGridView
             {
@@ -134,6 +155,7 @@ namespace XferSuite.Apps.InlinePositions
                 ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
                 ColumnHeadersHeight = HeaderHeight,
             };
+            grid.RowTemplate.Height = RowHeight;
             DataGridViewAdvancedCellBorderStyle lineLeft = leftLine
                 ? DataGridViewAdvancedCellBorderStyle.Single
                 : DataGridViewAdvancedCellBorderStyle.None;
@@ -155,6 +177,58 @@ namespace XferSuite.Apps.InlinePositions
             grid.VisibleChanged += (s, e) => { if (grid.Visible) grid.BeginInvoke(new Action(grid.ClearSelection)); };
             _Grids.Add(grid);
             _Layout.Controls.Add(grid, column, 0);
+            return grid;
+        }
+
+        /// <summary>
+        /// Draws a small compass with a line along the axis direction, then the angle.
+        /// The plot's X and Y are both reversed, which turns a direction by 180°, so an axis
+        /// (which has a 180° period) is drawn the same way it appears on the plot.
+        /// </summary>
+        private void CompassCell_Painting(object sender, DataGridViewCellPaintingEventArgs e)
+        {
+            if (e.RowIndex < 0) return;
+            DataGridView grid = (DataGridView)sender;
+            int column = _Grids.IndexOf(grid) - 1;
+            if (column < 0 || e.RowIndex >= _Rows.Count) return;
+            double angle = _Rows[e.RowIndex].Value[column];
+
+            e.Paint(e.CellBounds, DataGridViewPaintParts.Background | DataGridViewPaintParts.Border);
+            bool missing = StatsTable.IsMissing(angle);
+            string text = missing ? "-" : StatsTable.Format(angle, _Columns[column].Format) + "°";
+            Font font = e.CellStyle.Font;
+            Size textSize = TextRenderer.MeasureText(text, font);
+            int diameter = Math.Min(e.CellBounds.Height - 8, 22);
+            const int gap = 6;
+            int width = missing ? textSize.Width : diameter + gap + textSize.Width;
+            int x = e.CellBounds.X + (e.CellBounds.Width - width) / 2;
+            int midY = e.CellBounds.Y + e.CellBounds.Height / 2;
+
+            if (!missing)
+            {
+                Graphics g = e.Graphics;
+                SmoothingMode smoothing = g.SmoothingMode;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                RectangleF circle = new RectangleF(x, midY - diameter / 2f, diameter, diameter);
+                float cx = circle.X + diameter / 2f;
+                float cy = circle.Y + diameter / 2f;
+                float r = diameter / 2f;
+                using (Pen guide = new Pen(Color.FromArgb(200, 200, 200)))
+                {
+                    g.DrawLine(guide, cx - r, cy, cx + r, cy);
+                    g.DrawLine(guide, cx, cy - r, cx, cy + r);
+                }
+                g.DrawEllipse(SystemPens.ControlDark, circle);
+                double rad = angle * Math.PI / 180;
+                float dx = (float)(Math.Cos(rad) * (r - 1));
+                float dy = (float)(Math.Sin(rad) * (r - 1));
+                using (Pen axis = new Pen(Color.FromArgb(40, 70, 160), 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    g.DrawLine(axis, cx - dx, cy + dy, cx + dx, cy - dy);
+                g.SmoothingMode = smoothing;
+                x += diameter + gap;
+            }
+            TextRenderer.DrawText(e.Graphics, text, font, new Point(x, midY - textSize.Height / 2), e.CellStyle.ForeColor);
+            e.Handled = true;
         }
 
         protected override void OnResize(EventArgs e)

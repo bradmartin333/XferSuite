@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Fingerprint plots now have stats tables below the plot, with a row for each selected print, numbered as in the print list. They show the best-fit rotation (µrad) and scale (ppm) of the placement error, and the direction of the error spread's major axis (°). The stats cover the devices drawn on the plot, those within the thresholds.
 - Angleprint plots have similar tables for angle error: count, mean, 3σ, minimum and maximum.
-- Each stats table is shaded so prints can be compared at a glance: blue for negative and red for positive values, white to amber for spreads and counts, and a colour per direction for the major axis. A vertical colour bar beside each table is labelled with the values its colours stand for. The tables scroll together.
+- Each stats table is shaded so prints can be compared at a glance: blue for negative and red for positive values, and white to amber for spreads and counts. A vertical colour bar beside each table is labelled with the values its colours stand for. The major axis is drawn as a small compass showing its direction as it appears on the plot. The tables scroll together with one scrollbar.
 - A "Copy Stats" button copies the stats, with the file name and thresholds, as tab-separated text for pasting into Excel when comparing tools against a baseline.
 
 ### Changed

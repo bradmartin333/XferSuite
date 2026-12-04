@@ -19,8 +19,8 @@ namespace XferSuite.Apps.InlinePositions
             Sequential,
             /// <summary>Blue for negative and red for positive, deeper for larger magnitudes</summary>
             Diverging,
-            /// <summary>An angle in degrees with a 180° period, so -90 and 90 get the same colour</summary>
-            Axis,
+            /// <summary>An axis direction in degrees, drawn as a compass instead of shaded</summary>
+            Compass,
         }
 
         public class Column
@@ -82,10 +82,6 @@ namespace XferSuite.Apps.InlinePositions
                     return range.Max > range.Min ? Blend(Amber, (v - range.Min) / (range.Max - range.Min)) : Color.White;
                 case Shading.Diverging:
                     return range.MaxAbs > 0 ? Blend(v < 0 ? Blue : Red, Math.Abs(v) / range.MaxAbs) : Color.White;
-                case Shading.Axis:
-                    // Map the 180° period onto the full colour wheel
-                    double hue = ((v % 180) + 180) % 180 * 2;
-                    return Blend(FromHue(hue), 0.6);
                 default:
                     return Color.White;
             }
@@ -99,22 +95,6 @@ namespace XferSuite.Apps.InlinePositions
                 (int)Math.Round(255 + (color.R - 255) * t),
                 (int)Math.Round(255 + (color.G - 255) * t),
                 (int)Math.Round(255 + (color.B - 255) * t));
-        }
-
-        /// <summary>A soft, fully saturated colour for a hue in degrees</summary>
-        private static Color FromHue(double hue)
-        {
-            double h = hue / 60;
-            double x = 1 - Math.Abs(h % 2 - 1);
-            double r, g, b;
-            if (h < 1) { r = 1; g = x; b = 0; }
-            else if (h < 2) { r = x; g = 1; b = 0; }
-            else if (h < 3) { r = 0; g = 1; b = x; }
-            else if (h < 4) { r = 0; g = x; b = 1; }
-            else if (h < 5) { r = x; g = 0; b = 1; }
-            else { r = 1; g = 0; b = x; }
-            // Pull toward a mid-tone so no hue is too dark behind text
-            return Color.FromArgb((int)(90 + r * 165), (int)(90 + g * 165), (int)(90 + b * 165));
         }
 
         /// <summary>Puts text on the clipboard, retrying in case another program briefly has it open</summary>

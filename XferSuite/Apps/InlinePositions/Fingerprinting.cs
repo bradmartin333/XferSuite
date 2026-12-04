@@ -296,7 +296,7 @@ namespace XferSuite.Apps.InlinePositions
         {
             new StatsTable.Column("Rotation (µrad)", "F1", StatsTable.Shading.Diverging),
             new StatsTable.Column("Scale (ppm)", "F1", StatsTable.Shading.Diverging),
-            new StatsTable.Column("Major Axis", "F1", StatsTable.Shading.Axis),
+            new StatsTable.Column("Major Axis", "F1", StatsTable.Shading.Compass),
         };
 
         /// <summary>Summarises the plotted (passing) positions of each selected print</summary>

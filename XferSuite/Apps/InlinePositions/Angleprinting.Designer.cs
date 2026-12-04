@@ -56,8 +56,8 @@ namespace XferSuite.Apps.InlinePositions
             this.tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
-            this.tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 150F));
-            this.tableLayoutPanel.Size = new System.Drawing.Size(760, 600);
+            this.tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 190F));
+            this.tableLayoutPanel.Size = new System.Drawing.Size(760, 640);
             this.tableLayoutPanel.TabIndex = 0;
             // 
             // PrintList
@@ -118,14 +118,14 @@ namespace XferSuite.Apps.InlinePositions
             this.statsView.Dock = System.Windows.Forms.DockStyle.Fill;
             this.statsView.Location = new System.Drawing.Point(3, 453);
             this.statsView.Name = "statsView";
-            this.statsView.Size = new System.Drawing.Size(754, 144);
+            this.statsView.Size = new System.Drawing.Size(754, 184);
             this.statsView.TabIndex = 5;
             // 
             // Angleprinting
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(760, 600);
+            this.ClientSize = new System.Drawing.Size(760, 640);
             this.Controls.Add(this.tableLayoutPanel);
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
             this.Name = "Angleprinting";

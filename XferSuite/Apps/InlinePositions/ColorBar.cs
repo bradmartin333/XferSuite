@@ -42,7 +42,6 @@ namespace XferSuite.Apps.InlinePositions
             switch (_Column.Shading)
             {
                 case StatsTable.Shading.Diverging: hi = _Range.MaxAbs; lo = -_Range.MaxAbs; break;
-                case StatsTable.Shading.Axis: hi = 90; lo = -90; break;
                 default: hi = _Range.Max; lo = _Range.Min; break;
             }
         }
@@ -51,18 +50,14 @@ namespace XferSuite.Apps.InlinePositions
         private (string Text, double Position)[] Labels()
         {
             if (_Column == null) return new[] { ("", 0.0) };
+            if (!_Range.Any) return new[] { ("-", 0.0), ("-", 1.0) };
             Ends(out double hi, out double lo);
-            bool axis = _Column.Shading == StatsTable.Shading.Axis;
-            if (!_Range.Any && !axis) return new[] { ("-", 0.0), ("-", 1.0) };
-
-            string unit = axis ? "°" : "";
-            string format = axis ? "F0" : _Column.Format;
             var labels = new System.Collections.Generic.List<(string, double)>
             {
-                (StatsTable.Format(hi, format) + unit, 0.0),
-                (StatsTable.Format(lo, format) + unit, 1.0),
+                (StatsTable.Format(hi, _Column.Format), 0.0),
+                (StatsTable.Format(lo, _Column.Format), 1.0),
             };
-            if (_Column.Shading != StatsTable.Shading.Sequential) labels.Add(("0" + unit, 0.5));
+            if (_Column.Shading == StatsTable.Shading.Diverging) labels.Add(("0", 0.5));
             return labels.ToArray();
         }
 
