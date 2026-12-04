@@ -14,11 +14,6 @@
 
 ### Camera (`Apps/Camera/CameraViewer.cs`)
 
-**Session-memory file is written on every pixel of a window drag** (Low)
-- Where: `CameraViewer.cs:41`, `:202`.
-- Problem: `LocationChanged` triggers serialization continuously while dragging. `File.OpenWrite` also doesn't truncate the file.
-- Fix: Save on `ResizeEnd`/close only, and use `File.Create`.
-
 ### App shell / update
 
 **Update check blocks the UI** (Medium)

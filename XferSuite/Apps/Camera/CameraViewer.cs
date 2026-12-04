@@ -38,8 +38,7 @@ namespace XferSuite.Apps.Camera
             ListBox.SelectedIndexChanged += ListBox_SelectedIndexChanged;
             VideoDevices = new FilterInfoCollection(FilterCategory.VideoInputDevice);
             ListBox.Items.AddRange(VideoDevices.Select(x => x.Name).ToArray());
-            ResizeEnd += CameraViewer_WindowChanged;
-            LocationChanged += CameraViewer_WindowChanged;
+            ResizeEnd += CameraViewer_WindowChanged; // Fires once at the end of a move or resize
             ToolStripComboBoxRotateFlip.Items.AddRange(Enum.GetNames(typeof(RotateFlipTypeSubset)));
             ToolStripComboBoxRotateFlip.SelectedIndexChanged += ToolStripComboBoxRotateFlip_SelectedIndexChanged;
             CameraLayout = new CameraLayout();
@@ -57,6 +56,7 @@ namespace XferSuite.Apps.Camera
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             EndStream();
+            CameraViewer_WindowChanged(this, e); // Catches maximize/restore, which don't raise ResizeEnd
         }
 
         private void StartStream(string moniker)
@@ -231,7 +231,7 @@ namespace XferSuite.Apps.Camera
             FileInfo fileInfo = new FileInfo(filename);
             if (!fileInfo.Directory.Exists) return;
 
-            Stream ms = File.OpenWrite(filename);
+            Stream ms = File.Create(filename); // Truncates, unlike File.OpenWrite
             BinaryFormatter formatter = new BinaryFormatter();
             formatter.Serialize(ms, cameraLayout);
             ms.Flush();
