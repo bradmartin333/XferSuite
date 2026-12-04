@@ -4,7 +4,9 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Text.RegularExpressions;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -85,17 +87,28 @@ namespace XferSuite
             }
         }
 
+        [DataContract]
+        private class GitHubRelease
+        {
+            [DataMember(Name = "tag_name")]
+            public string TagName { get; set; }
+        }
+
+        /// <returns>Tag of the latest published GitHub release, e.g. "v4.11"</returns>
         private static string GetMostRecentVersion()
         {
             string data;
             using (WebClient web = new WebClient())
             {
                 web.Headers.Add("User-Agent: Other");
-                data = web.DownloadString(@"https://api.github.com/repos/bradmartin333/XferSuite/tags");
+                data = web.DownloadString(@"https://api.github.com/repos/bradmartin333/XferSuite/releases/latest");
             }
-            Regex rx = new Regex("\"(.*?)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-            MatchCollection matches = rx.Matches(data);
-            return matches[1].Value.Trim('\\', '\"');
+            using (MemoryStream stream = new MemoryStream(Encoding.UTF8.GetBytes(data)))
+            {
+                GitHubRelease release = (GitHubRelease)new DataContractJsonSerializer(typeof(GitHubRelease)).ReadObject(stream);
+                if (string.IsNullOrEmpty(release?.TagName)) throw new InvalidDataException("No tag_name in latest release");
+                return release.TagName;
+            }
         }
 
         private void PerformUpdate()
