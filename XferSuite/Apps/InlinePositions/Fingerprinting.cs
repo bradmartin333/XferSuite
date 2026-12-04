@@ -297,7 +297,7 @@ namespace XferSuite.Apps.InlinePositions
         /// The smallest range around the given positions, with a small margin. Falls back to
         /// a default range when nothing is shown, such as when every position is filtered out.
         /// </summary>
-        internal static void FitRange(double[] x, double[] y, out double xMin, out double xMax, out double yMin, out double yMax)
+        private static void FitRange(double[] x, double[] y, out double xMin, out double xMax, out double yMin, out double yMax)
         {
             if (x.Length == 0 || y.Length == 0)
             {

@@ -161,10 +161,13 @@ namespace XferSuite.Apps.InlinePositions
                 Title = "Y Position (mm)"
             };
 
-            // Fit the view to the prints being shown
-            Metro.Position[] shown = loopSet.SelectMany(idx => printData[idx]).ToArray();
-            Fingerprinting.FitRange(shown.Select(p => p.X).ToArray(), shown.Select(p => p.Y).ToArray(),
-                out double xMin, out double xMax, out double yMin, out double yMax);
+            var xPositions = Metro.xPos(_Data);
+            var yPositions = Metro.yPos(_Data);
+            // Fall back to a default range when every position is missing or filtered out
+            var xMin = xPositions.Length > 0 ? xPositions.Min() - 1 : -1;
+            var xMax = xPositions.Length > 0 ? xPositions.Max() + 1 : 1;
+            var yMin = yPositions.Length > 0 ? yPositions.Min() - 1 : -1;
+            var yMax = yPositions.Length > 0 ? yPositions.Max() + 1 : 1;
 
             double plotAspectRatio = (double)plot.Width / plot.Height;
             double dataAspectRatio = (xMax - xMin) / (yMax - yMin);
@@ -192,62 +195,6 @@ namespace XferSuite.Apps.InlinePositions
             anglePlot.Axes.Add(myXaxis);
             anglePlot.Axes.Add(myYaxis);
             plot.Model = anglePlot;
-
-            UpdateStats(plotDataByPrint);
-        }
-
-        private Placement.AngleSummary[] _Summaries;
-
-        /// <summary>Summarises the plotted (passing) positions of every print for the print list</summary>
-        private void UpdateStats(IDictionary<string, Metro.Position[]> plotDataByPrint)
-        {
-            _Summaries = _Prints.Select(p => Placement.summarizeAngle(Metro.printFrom(plotDataByPrint, p))).ToArray();
-            PrintList.Invalidate();
-        }
-
-        /// <summary>Draws each print with its mean and 3σ angle error under the label</summary>
-        private void PrintList_DrawItem(object sender, DrawItemEventArgs e)
-        {
-            if (e.Index < 0) return;
-            e.DrawBackground();
-            string label = PrintList.Items[e.Index].ToString();
-            bool hasStats = _Summaries != null && e.Index < _Summaries.Length;
-            int lines = hasStats ? 2 : 1;
-            Point text = new Point(e.Bounds.X + 3, e.Bounds.Y + (e.Bounds.Height - lines * e.Font.Height) / 2);
-            if (hasStats)
-            {
-                Placement.AngleSummary s = _Summaries[e.Index];
-                PrintGlyph.DrawLines(e.Graphics, e.Font, e.ForeColor, text, label,
-                    "Mean " + StatsTable.Format(s.Mean, "F4") + "   3σ " + StatsTable.Format(s.ThreeSig, "F4"));
-            }
-            else
-            {
-                PrintGlyph.DrawLines(e.Graphics, e.Font, e.ForeColor, text, label);
-            }
-            e.DrawFocusRectangle();
-        }
-
-        private void BtnCopyStats_Click(object sender, EventArgs e)
-        {
-            if (_Summaries == null) return;
-            StatsTable.CopyToClipboard(
-                new string[]
-                {
-                    "File\t" + Text,
-                    "Threshold X (µm)\t" + ThresholdX,
-                    "Threshold Y (µm)\t" + ThresholdY,
-                },
-                new string[] { "Print", "Region (RR, RC, R, C)", "N", "Mean Angle Error", "3σ Angle Error", "Min Angle Error", "Max Angle Error" },
-                _Summaries.Select((s, i) => new string[]
-                {
-                    (i + 1).ToString(),
-                    _Prints[i],
-                    s.Count.ToString(),
-                    StatsTable.Format(s.Mean, "F4"),
-                    StatsTable.Format(s.ThreeSig, "F4"),
-                    StatsTable.Format(s.Min, "F4"),
-                    StatsTable.Format(s.Max, "F4"),
-                }));
         }
 
         private ScatterSeries PlotAngle(Metro.Position pos, int idx)

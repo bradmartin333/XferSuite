@@ -293,17 +293,6 @@ module Placement =
         { Rotation: float
           MajorAxisAngle: float }
 
-    /// <summary>Angle error summary, in the same units as the file's Angle_error column</summary>
-    type AngleSummary =
-        { Count: int
-          Mean: float
-          ThreeSig: float
-          Min: float
-          Max: float }
-
-    let private threeSig (values: float []) =
-        if values.Length < 2 then nan else 3.0 * Statistics.StandardDeviation values
-
     /// <summary>
     /// Fits translation and rotation to the placement errors by least squares,
     /// and finds the direction of the error spread's major axis
@@ -350,23 +339,6 @@ module Placement =
             // µm/mm is 1e-3, so x1000 gives µrad
             { Rotation = theta * 1e3
               MajorAxisAngle = 0.5 * Math.Atan2(2.0 * b, a - c) * 180.0 / Math.PI }
-
-    /// <summary>Summarises the angle error of a set of positions</summary>
-    let summarizeAngle (data: Metro.Position []) : AngleSummary =
-        let ae = data |> Array.map (fun p -> p.AE)
-
-        if ae.Length = 0 then
-            { Count = 0
-              Mean = nan
-              ThreeSig = nan
-              Min = nan
-              Max = nan }
-        else
-            { Count = ae.Length
-              Mean = Array.average ae
-              ThreeSig = threeSig ae
-              Min = Array.min ae
-              Max = Array.max ae }
 
 module Zed =
     type Axes =
