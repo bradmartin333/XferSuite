@@ -118,21 +118,6 @@ namespace XferSuite.Apps.InlinePositions
             }
         }
 
-        private float _MaxScalePpm = 20F;
-        [
-            Category("User Parameters"),
-            Description("Scale (ppm) at which a print's picture in the print list is shaded most strongly. The shading shows the scale's size from 0, ignoring its sign; prints at or above this value are shaded fully"),
-            DisplayName("Max Scale (ppm)")
-        ]
-        public float MaxScalePpm
-        {
-            get => _MaxScalePpm;
-            set
-            {
-                _MaxScalePpm = value;
-                PrintList.Invalidate();
-            }
-        }
 
         public Fingerprinting(Metro.Position[] data)
         {
@@ -338,7 +323,7 @@ namespace XferSuite.Apps.InlinePositions
             PrintList.Invalidate();
         }
 
-        /// <summary>Draws each print with a picture of its rotation and scale, and the values</summary>
+        /// <summary>Draws each print with a picture of its rotation, and the value</summary>
         private void PrintList_DrawItem(object sender, DrawItemEventArgs e)
         {
             if (e.Index < 0) return;
@@ -351,9 +336,9 @@ namespace XferSuite.Apps.InlinePositions
             {
                 Placement.Summary s = _Summaries[e.Index];
                 Point text = new Point(glyph.Right + 4, e.Bounds.Y + (e.Bounds.Height - 2 * e.Font.Height) / 2);
-                PrintGlyph.Draw(e.Graphics, glyph, s.Rotation, s.Scale, _MaxRotation, MaxScalePpm, e.ForeColor, selected);
+                PrintGlyph.Draw(e.Graphics, glyph, s.Rotation, _MaxRotation, e.ForeColor, selected);
                 PrintGlyph.DrawLines(e.Graphics, e.Font, e.ForeColor, text, label,
-                    StatsTable.Format(s.Rotation, "F1") + " µrad, " + StatsTable.Format(s.Scale, "F1") + " ppm");
+                    StatsTable.Format(s.Rotation, "F1") + " µrad");
             }
             else
             {
@@ -373,13 +358,12 @@ namespace XferSuite.Apps.InlinePositions
                     "Threshold X (µm)\t" + ThresholdX,
                     "Threshold Y (µm)\t" + ThresholdY,
                 },
-                new string[] { "Print", "Region (RR, RC, R, C)", "Rotation (µrad)", "Scale (ppm)", "Major Axis (°)" },
+                new string[] { "Print", "Region (RR, RC, R, C)", "Rotation (µrad)", "Major Axis (°)" },
                 _Summaries.Select((s, i) => new string[]
                 {
                     (i + 1).ToString(),
                     _prints[i],
                     StatsTable.Format(s.Rotation, "F1"),
-                    StatsTable.Format(s.Scale, "F1"),
                     StatsTable.Format(s.MajorAxisAngle, "F1"),
                 }));
         }

@@ -286,12 +286,11 @@ module Metro =
 module Placement =
     /// <summary>
     /// Placement error summary: best-fit rotation in µrad (counter-clockwise positive in stage
-    /// coordinates), best-fit scale in ppm, and the direction of the error spread's major axis
-    /// in degrees. Values that can't be computed (too few positions) are NaN.
+    /// coordinates) and the direction of the error spread's major axis in degrees. Values that
+    /// can't be computed (too few positions) are NaN.
     /// </summary>
     type Summary =
         { Rotation: float
-          Scale: float
           MajorAxisAngle: float }
 
     /// <summary>Angle error summary, in the same units as the file's Angle_error column</summary>
@@ -306,7 +305,7 @@ module Placement =
         if values.Length < 2 then nan else 3.0 * Statistics.StandardDeviation values
 
     /// <summary>
-    /// Fits translation, rotation and scale to the placement errors by least squares,
+    /// Fits translation and rotation to the placement errors by least squares,
     /// and finds the direction of the error spread's major axis
     /// </summary>
     let summarize (data: Metro.Position []) : Summary =
@@ -314,7 +313,6 @@ module Placement =
 
         if n < 2 then
             { Rotation = nan
-              Scale = nan
               MajorAxisAngle = nan }
         else
             // Errors in µm, positions in mm
@@ -325,35 +323,32 @@ module Placement =
             let dx = ex |> Array.map (fun e -> e - meanX)
             let dy = ey |> Array.map (fun e -> e - meanY)
 
-            // Positions relative to their centroid, so rotation and scale don't mix with translation
+            // Positions relative to their centroid, so rotation doesn't mix with translation
             let cx = data |> Array.averageBy (fun p -> p.X)
             let cy = data |> Array.averageBy (fun p -> p.Y)
             let px = data |> Array.map (fun p -> p.X - cx)
             let py = data |> Array.map (fun p -> p.Y - cy)
             let spread = Array.fold2 (fun acc x y -> acc + x * x + y * y) 0.0 px py
 
-            // Linearised similarity fit: d = s * p + theta * (-py, px). Both come out in µm/mm.
-            let s, theta =
+            // Linearised rotation fit: d = theta * (-py, px), in µm/mm
+            let theta =
                 if spread > 1e-12 then
-                    let mutable sNum = 0.0
                     let mutable tNum = 0.0
 
                     for i in 0 .. n - 1 do
-                        sNum <- sNum + dx.[i] * px.[i] + dy.[i] * py.[i]
                         tNum <- tNum + dy.[i] * px.[i] - dx.[i] * py.[i]
 
-                    sNum / spread, tNum / spread
+                    tNum / spread
                 else
-                    nan, nan
+                    nan
 
             // Major axis of the error spread, from the 2x2 covariance matrix
             let a = Statistics.Variance ex
             let c = Statistics.Variance ey
             let b = Statistics.Covariance(ex, ey)
 
-            // µm/mm is 1e-3, so x1000 gives µrad and ppm
+            // µm/mm is 1e-3, so x1000 gives µrad
             { Rotation = theta * 1e3
-              Scale = s * 1e3
               MajorAxisAngle = 0.5 * Math.Atan2(2.0 * b, a - c) * 180.0 / Math.PI }
 
     /// <summary>Summarises the angle error of a set of positions</summary>
