@@ -649,8 +649,8 @@ namespace XferSuite.Apps.InlinePositions
                 saveFileDialog.FileName = Text.Replace(".txt", "Summary");
                 if (saveFileDialog.ShowDialog() == DialogResult.OK)
                 {
-                    Bitmap output = ComposeSummary();
-                    output.Save(saveFileDialog.FileName);
+                    using (Bitmap output = ComposeSummary())
+                        output.Save(saveFileDialog.FileName);
                 }
             }
         }
@@ -681,7 +681,7 @@ namespace XferSuite.Apps.InlinePositions
 
             using (Graphics g = Graphics.FromImage(bmp))
             {
-                g.FillRectangle(new SolidBrush(Color.White), new Rectangle(0, 0, size.Width * 2, size.Height * 4));
+                g.FillRectangle(Brushes.White, new Rectangle(0, 0, size.Width * 2, size.Height * 4));
 
                 foreach (TabPage page in tabControl.TabPages)
                 {
@@ -692,8 +692,9 @@ namespace XferSuite.Apps.InlinePositions
                             foreach (PlotView plot in tlp.Controls.OfType<PlotView>())
                             {
                                 var pngExporter = new PngExporter { Width = size.Width, Height = size.Height };
-                                g.DrawImage(pngExporter.ExportToBitmap(plot.Model), new Rectangle(i * size.Width, j * size.Height, size.Width, size.Height),
-                                    new Rectangle(0, 0, size.Width, size.Height), GraphicsUnit.Pixel);
+                                using (Bitmap plotImage = pngExporter.ExportToBitmap(plot.Model))
+                                    g.DrawImage(plotImage, new Rectangle(i * size.Width, j * size.Height, size.Width, size.Height),
+                                        new Rectangle(0, 0, size.Width, size.Height), GraphicsUnit.Pixel);
 
                                 i += 1;
                                 if (i == 2)
@@ -709,8 +710,9 @@ namespace XferSuite.Apps.InlinePositions
                         foreach (PlotView plot in page.Controls.OfType<PlotView>()) // There is only one
                         {
                             var pngExporter = new PngExporter { Width = size.Width * 2, Height = size.Height };
-                            g.DrawImage(pngExporter.ExportToBitmap(plot.Model), new Rectangle(0, j * size.Height, size.Width * 2, size.Height),
-                                new Rectangle(0, 0, size.Width * 2, size.Height), GraphicsUnit.Pixel);
+                            using (Bitmap plotImage = pngExporter.ExportToBitmap(plot.Model))
+                                g.DrawImage(plotImage, new Rectangle(0, j * size.Height, size.Width * 2, size.Height),
+                                    new Rectangle(0, 0, size.Width * 2, size.Height), GraphicsUnit.Pixel);
                         }
                     }
 

@@ -1,25 +1,7 @@
 # XferSuite Maintenance Review
 
-## Top priorities
-
-| Severity | Area | Issue |
-|---|---|---|
-
----
-
-## Bugs
-
-### Inline Positions (`XferHelper/Functions.fs` `Metro`/`Stats`, `Apps/InlinePositions/*`)
-
-### Camera (`Apps/Camera/CameraViewer.cs`)
-
-### App shell / update
-
----
-
 ## Robustness, resource hygiene & performance (no visible change)
 
-- **Bitmaps not disposed:** plot export helpers in MetroGraphs, Fingerprinting and Angleprinting don't dispose their bitmaps or brushes (`MetroGraphs.cs:653,685,696`, `Fingerprinting.cs:397-404`, `Angleprinting.cs:222-230`).
 - **`OnFormClosing` overrides skip `base.OnFormClosing(e)`** (`MainMenu.cs:26`, `CameraViewer.cs:56`), so `FormClosing` subscribers never fire.
 - **`MainMenu.CreateForm` allocates a throwaway `new Form()`** (`MainMenu.cs:63`). Use `Form form = null;`.
 - **Empty `catch` blocks** hide real errors. Optionally add a global `Application.ThreadException` / `AppDomain.UnhandledException` logger in `Program.cs` that **only** writes to `%LOCALAPPDATA%\XferSuite\logs` and keeps the default dialog.

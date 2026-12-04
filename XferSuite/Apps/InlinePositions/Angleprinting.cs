@@ -221,14 +221,16 @@ namespace XferSuite.Apps.InlinePositions
                 if (saveFileDialog.ShowDialog() == DialogResult.OK)
                 {
                     var pngExporter = new PngExporter { Width = plot.Width, Height = plot.Height };
-                    Bitmap fg = pngExporter.ExportToBitmap(plot.Model);
-                    Bitmap bg = new Bitmap(fg.Width, fg.Height);
-                    using (Graphics g = Graphics.FromImage(bg))
+                    using (Bitmap fg = pngExporter.ExportToBitmap(plot.Model))
+                    using (Bitmap bg = new Bitmap(fg.Width, fg.Height))
                     {
-                        g.FillRectangle(Brushes.White, new Rectangle(Point.Empty, bg.Size));
-                        g.DrawImage(fg, new Point(0, 0));
+                        using (Graphics g = Graphics.FromImage(bg))
+                        {
+                            g.FillRectangle(Brushes.White, new Rectangle(Point.Empty, bg.Size));
+                            g.DrawImage(fg, new Point(0, 0));
+                        }
+                        bg.Save(saveFileDialog.FileName);
                     }
-                    bg.Save(saveFileDialog.FileName);
                 }
             }
         }
