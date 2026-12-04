@@ -29,8 +29,15 @@ namespace XferSuite.Apps.InlinePositions
             float half = Math.Min(box.Width, box.Height) * 0.35f;
             Color faint = selected ? fore : Color.FromArgb(160, 160, 160);
 
+            // Nominal print, smaller than the solid outline so the two don't overlap, with
+            // horizontal and vertical lines through the centre to judge the turn against
+            float inner = half * 0.65f;
             using (Pen nominal = new Pen(faint) { DashStyle = DashStyle.Dash })
-                g.DrawRectangle(nominal, cx - half, cy - half, half * 2, half * 2);
+            {
+                g.DrawRectangle(nominal, cx - inner, cy - inner, inner * 2, inner * 2);
+                g.DrawLine(nominal, cx - half, cy, cx + half, cy);
+                g.DrawLine(nominal, cx, cy - half, cx, cy + half);
+            }
 
             if (!StatsTable.IsMissing(rotation))
             {
