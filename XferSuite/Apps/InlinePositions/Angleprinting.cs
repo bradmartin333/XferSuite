@@ -161,13 +161,10 @@ namespace XferSuite.Apps.InlinePositions
                 Title = "Y Position (mm)"
             };
 
-            var xPositions = Metro.xPos(_Data);
-            var yPositions = Metro.yPos(_Data);
-            // Fall back to a default range when every position is missing or filtered out
-            var xMin = xPositions.Length > 0 ? xPositions.Min() - 1 : -1;
-            var xMax = xPositions.Length > 0 ? xPositions.Max() + 1 : 1;
-            var yMin = yPositions.Length > 0 ? yPositions.Min() - 1 : -1;
-            var yMax = yPositions.Length > 0 ? yPositions.Max() + 1 : 1;
+            // Fit the view to the prints being shown
+            Metro.Position[] shown = loopSet.SelectMany(idx => printData[idx]).ToArray();
+            Fingerprinting.FitRange(shown.Select(p => p.X).ToArray(), shown.Select(p => p.Y).ToArray(),
+                out double xMin, out double xMax, out double yMin, out double yMax);
 
             double plotAspectRatio = (double)plot.Width / plot.Height;
             double dataAspectRatio = (xMax - xMin) / (yMax - yMin);

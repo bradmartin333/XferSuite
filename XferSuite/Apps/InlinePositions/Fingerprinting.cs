@@ -14,7 +14,7 @@ namespace XferSuite.Apps.InlinePositions
 {
     public partial class Fingerprinting : Form
     {
-        private float _VectorMagnitude = 200F;
+        private float _VectorMagnitude = 500F;
         [
             Category("User Parameters"),
             Description("Value to multiply position error by")
@@ -254,13 +254,13 @@ namespace XferSuite.Apps.InlinePositions
                 Title = "Y Position (mm)"
             };
 
-            var xPositions = Metro.xPos(_data);
-            var yPositions = Metro.yPos(_data);
-                // Fall back to a default range when every position is missing or filtered out
-                var xMin = xPositions.Length > 0 ? xPositions.Min() - 1 : -1;
-                var xMax = xPositions.Length > 0 ? xPositions.Max() + 1 : 1;
-                var yMin = yPositions.Length > 0 ? yPositions.Min() - 1 : -1;
-                var yMax = yPositions.Length > 0 ? yPositions.Max() + 1 : 1;
+            // Fit the view to the prints being shown, including the tips of their vectors
+            Metro.Position[] shown = loopSet.SelectMany(idx => Metro.printFrom(plotDataByPrint, _prints[idx])).ToArray();
+            double[] xPositions = shown.Select(p => p.X)
+                .Concat(shown.Select(p => p.X + (p.XE - xErrorMedian) * VectorMagnitude)).ToArray();
+            double[] yPositions = shown.Select(p => p.Y)
+                .Concat(shown.Select(p => p.Y + (p.YE - yErrorMedian) * VectorMagnitude)).ToArray();
+            FitRange(xPositions, yPositions, out double xMin, out double xMax, out double yMin, out double yMax);
 
                 double plotAspectRatio = (double)plot.Width / plot.Height;
                 double dataAspectRatio = (xMax - xMin) / (yMax - yMin);
@@ -290,6 +290,25 @@ namespace XferSuite.Apps.InlinePositions
             plot.Model = vectorPlot;
 
             UpdateStats(plotDataByPrint);
+        }
+
+        /// <summary>
+        /// The smallest range around the given positions, with a small margin. Falls back to
+        /// a default range when nothing is shown, such as when every position is filtered out.
+        /// </summary>
+        internal static void FitRange(double[] x, double[] y, out double xMin, out double xMax, out double yMin, out double yMax)
+        {
+            if (x.Length == 0 || y.Length == 0)
+            {
+                xMin = yMin = -1;
+                xMax = yMax = 1;
+                return;
+            }
+            xMin = x.Min(); xMax = x.Max();
+            yMin = y.Min(); yMax = y.Max();
+            double margin = Math.Max(0.1, 0.03 * Math.Max(xMax - xMin, yMax - yMin));
+            xMin -= margin; xMax += margin;
+            yMin -= margin; yMax += margin;
         }
 
         private Placement.Summary[] _Summaries;

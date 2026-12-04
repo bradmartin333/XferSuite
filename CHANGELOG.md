@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - `RemoveMedianError` now defaults to `True` for Fingerprint plots.
+- `VectorMagnitude` now defaults to 500 for Fingerprint plots, up from 200.
+- Fingerprint and Angleprint plots now zoom to fit the prints being shown, so selecting prints in the print list frames just those prints. Fingerprint includes the tips of the vectors in the fit.
 - Resolve all VisualStudio warnings in the codebase.
 - Internal cleanup with no visible change: the Main Menu, Settings and Camera windows now call the base `OnFormClosing` handler, and opening a tool no longer creates an unused throwaway window.
 - The update check now reads the latest published GitHub release instead of scraping the tag list, so a change in GitHub's response layout can't break it.
