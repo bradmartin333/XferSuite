@@ -150,10 +150,10 @@ namespace XferSuite.Apps.InlinePositions
             MakePlot();
         }
 
-        private Metro.Position[] _raw; // Gets split into data and missing
-        private Metro.Position[] _data; // Gets split into pass and fail
+        private readonly Metro.Position[] _raw; // Gets split into data and missing
+        private readonly Metro.Position[] _data; // Gets split into pass and fail
         private bool _PlotAll = true; // On by default
-        List<string> _prints = new List<string>();
+        readonly List<string> _prints = new List<string>();
 
         private void PrintList_SelectedIndexChanged(object sender, EventArgs e)
         {
@@ -375,7 +375,7 @@ namespace XferSuite.Apps.InlinePositions
             return Color.FromArgb(255, Convert.ToByte(r * 255.0f), Convert.ToByte(g * 255.0f), Convert.ToByte(b * 255.0f));
         }
 
-        private void btnSavePlot_Click(object sender, EventArgs e)
+        private void BtnSavePlot_Click(object sender, EventArgs e)
         {
             using (SaveFileDialog saveFileDialog = new SaveFileDialog())
             {

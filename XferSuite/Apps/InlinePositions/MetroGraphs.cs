@@ -114,13 +114,13 @@ namespace XferSuite.Apps.InlinePositions
             }
         }
 
-        private string _Path;
+        private readonly string _Path;
         private Metro.Position[] _Raw; // gets split into data and missing
         private Metro.Position[] _Data; // gets split into pass and fail
         private Metro.Position[] _Missing;
         private Metro.Position[] _Pass;
         private Metro.Position[] _Fail;
-        List<string> _Prints = new List<string>();
+        readonly List<string> _Prints = new List<string>();
 
         public MetroGraphs(string path)
         {
@@ -134,7 +134,7 @@ namespace XferSuite.Apps.InlinePositions
 
         private void MetroGraphs_ResizeEnd(object sender, EventArgs e)
         {
-            makeScatterPlot();
+            MakeScatterPlot();
         }
 
         private bool InitializeData()
@@ -165,15 +165,15 @@ namespace XferSuite.Apps.InlinePositions
         private void MakePlots()
         {
             Metro.rescore(_Data, ThresholdX, ThresholdY, 0, 0);
-            makeScatterPlot();
-            makeErrorScatterPlot();
-            makeHistograms();
-            makeErrorPlots();
-            makeSigmaPlots();
-            makeYieldPlot();
+            MakeScatterPlot();
+            MakeErrorScatterPlot();
+            MakeHistograms();
+            MakeErrorPlots();
+            MakeSigmaPlots();
+            MakeYieldPlot();
         }
 
-        private void makeScatterPlot()
+        private void MakeScatterPlot()
         {
             Tuple<Metro.Position[], Metro.Position[]> _scoredData = Metro.failData(_Data);
             _Pass = _scoredData.Item2;
@@ -265,7 +265,7 @@ namespace XferSuite.Apps.InlinePositions
             scatterPlot.Model = scatter;
         }
 
-        private void makeErrorScatterPlot()
+        private void MakeErrorScatterPlot()
         {
             PlotModel errorScatter = new PlotModel() { TitleFontSize = 15 };
             double[] errorX = Metro.xError(_Pass);
@@ -297,20 +297,20 @@ namespace XferSuite.Apps.InlinePositions
             errorScatterPlot.Model = errorScatter;
         }
 
-        private void makeHistograms()
+        private void MakeHistograms()
         {
             PlotModel histogramX = new PlotModel() { TitleFontSize = 15 };       
             double[] dataX = Metro.xError(_Pass);
-            histogramX.Series.Add(makeHistogram(dataX));
-            histogramX.Series.Add(makeHistStatBars(dataX));
-            histogramX.Series.Add(makeNormDistribution(dataX));
+            histogramX.Series.Add(MakeHistogram(dataX));
+            histogramX.Series.Add(MakeHistStatBars(dataX));
+            histogramX.Series.Add(MakeNormDistribution(dataX));
             histogramX.Title = string.Format("Median: {0} micron   3Sigma: {1}", Stats.median(dataX), Stats.threeSig(dataX));
             
             PlotModel histogramY = new PlotModel() { TitleFontSize = 15 };
             double[] dataY = Metro.yError(_Pass);
-            histogramY.Series.Add(makeHistogram(dataY));
-            histogramY.Series.Add(makeHistStatBars(dataY));
-            histogramY.Series.Add(makeNormDistribution(dataY));
+            histogramY.Series.Add(MakeHistogram(dataY));
+            histogramY.Series.Add(MakeHistStatBars(dataY));
+            histogramY.Series.Add(MakeNormDistribution(dataY));
             histogramY.Title = string.Format("Median: {0} micron   3Sigma: {1}", Stats.median(dataY), Stats.threeSig(dataY));
 
             LinearAxis myXaxis1 = new LinearAxis()
@@ -349,7 +349,7 @@ namespace XferSuite.Apps.InlinePositions
             histogramPlotY.Model = histogramY;
         }
 
-        private HistogramSeries makeHistogram(double[] data)
+        private HistogramSeries MakeHistogram(double[] data)
         {
             HistogramSeries histogramSeries = new HistogramSeries() { FillColor = OxyColors.DarkBlue };
             try
@@ -365,7 +365,7 @@ namespace XferSuite.Apps.InlinePositions
             return histogramSeries;
         }
 
-        private RectangleBarSeries makeHistStatBars(double[] data)
+        private RectangleBarSeries MakeHistStatBars(double[] data)
         {
             RectangleBarSeries barSeries = new RectangleBarSeries() { StrokeThickness = 3, StrokeColor = OxyColors.LightSeaGreen };
             double threeSig = Stats.threeSig(data);
@@ -375,7 +375,7 @@ namespace XferSuite.Apps.InlinePositions
             return barSeries;
         }
 
-        private LineSeries makeNormDistribution(double[] data)
+        private LineSeries MakeNormDistribution(double[] data)
         {
             LineSeries lineSeries = new LineSeries() { StrokeThickness = 3, Color = OxyColors.LightGreen };
             try
@@ -392,15 +392,15 @@ namespace XferSuite.Apps.InlinePositions
             return lineSeries;
         }
 
-        private void makeErrorPlots()
+        private void MakeErrorPlots()
         {
             PlotModel boxplotX = new PlotModel() { TitleFontSize = 15 };
-            BoxPlotSeries[] plotsX = makeBoxPlot("X");
+            BoxPlotSeries[] plotsX = MakeBoxPlot("X");
             boxplotX.Series.Add(plotsX[0]);
             boxplotX.Series.Add(plotsX[1]);
 
             PlotModel boxplotY = new PlotModel() { TitleFontSize = 15 };
-            BoxPlotSeries[] plotsY = makeBoxPlot("Y");
+            BoxPlotSeries[] plotsY = MakeBoxPlot("Y");
             boxplotY.Series.Add(plotsY[0]);
             boxplotY.Series.Add(plotsY[1]);
 
@@ -442,7 +442,7 @@ namespace XferSuite.Apps.InlinePositions
             errorBoxplotY.Model = boxplotY;
         }
 
-        private BoxPlotSeries[] makeBoxPlot(string axis)
+        private BoxPlotSeries[] MakeBoxPlot(string axis)
         {
             BoxPlotSeries Red = new BoxPlotSeries() { Fill = OxyColors.Red };
             BoxPlotSeries Green = new BoxPlotSeries() { Fill = OxyColors.Green };
@@ -481,16 +481,16 @@ namespace XferSuite.Apps.InlinePositions
             return new BoxPlotSeries[] { Red, Green };
         }
 
-        private void makeSigmaPlots()
+        private void MakeSigmaPlots()
         {
             PlotModel sigmaX = new PlotModel() { TitleFontSize = 15 };
-            ScatterSeries[] sigmaScattersX = makeSigmaScatter("X");
+            ScatterSeries[] sigmaScattersX = MakeSigmaScatter("X");
             sigmaX.Series.Add(sigmaScattersX[0]);
             sigmaX.Series.Add(sigmaScattersX[1]);
             sigmaX.Series.Add(sigmaScattersX[2]);
 
             PlotModel sigmaY = new PlotModel() { TitleFontSize = 15 };
-            ScatterSeries[] sigmaScattersY = makeSigmaScatter("Y");
+            ScatterSeries[] sigmaScattersY = MakeSigmaScatter("Y");
             sigmaY.Series.Add(sigmaScattersY[0]);
             sigmaY.Series.Add(sigmaScattersY[1]);
             sigmaY.Series.Add(sigmaScattersY[2]);
@@ -533,7 +533,7 @@ namespace XferSuite.Apps.InlinePositions
             sigmaPlotY.Model = sigmaY;
         }
 
-        private ScatterSeries[] makeSigmaScatter(string axis)
+        private ScatterSeries[] MakeSigmaScatter(string axis)
         {
             ScatterSeries Green = new ScatterSeries() {MarkerSize = 3, MarkerType = MarkerType.Circle, MarkerFill = OxyColors.Green };
             ScatterSeries Red = new ScatterSeries() {MarkerSize = 3, MarkerType = MarkerType.Circle, MarkerFill = OxyColors.Red };
@@ -577,7 +577,7 @@ namespace XferSuite.Apps.InlinePositions
             return new ScatterSeries[] { RedOut, Red, Green };
         }
 
-        private void makeYieldPlot()
+        private void MakeYieldPlot()
         {
             PlotModel yield = new PlotModel() { TitleFontSize = 15 };
 
@@ -639,7 +639,7 @@ namespace XferSuite.Apps.InlinePositions
             yieldPlot.Model = yield;
         }
 
-        private void btnSaveSummary_Click(object sender, EventArgs e)
+        private void BtnSaveSummary_Click(object sender, EventArgs e)
         {
             using (SaveFileDialog saveFileDialog = new SaveFileDialog())
             {
@@ -722,21 +722,21 @@ namespace XferSuite.Apps.InlinePositions
             return bmp;
         }
 
-        private void btnShowFingerprintPlots_Click(object sender, EventArgs e)
+        private void BtnShowFingerprintPlots_Click(object sender, EventArgs e)
         {
             Form form = new Fingerprinting(Metro.data(_Path)) { Text = new FileInfo(_Path).Name };
             form.Activated += MainMenu.Form_Activated;
             form.Show();
         }
 
-        private void btnShowAnglePlots_Click(object sender, EventArgs e)
+        private void BtnShowAnglePlots_Click(object sender, EventArgs e)
         {
             Form form = new Angleprinting(Metro.data(_Path)) { Text = new FileInfo(_Path).Name };
             form.Activated += MainMenu.Form_Activated;
             form.Show();
         }
 
-        private void btnApplyDataFilters_Click(object sender, EventArgs e)
+        private void BtnApplyDataFilters_Click(object sender, EventArgs e)
         {
             try
             {

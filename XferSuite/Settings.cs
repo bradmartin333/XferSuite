@@ -103,8 +103,11 @@ namespace XferSuite
                 Text = "XferSuite Licenses",
                 Icon = Icon
             };
-            RichTextBox textBox = new RichTextBox() { Dock = DockStyle.Fill };
-            textBox.Text = Properties.Resources.LicenseInfo.ToString();
+            RichTextBox textBox = new RichTextBox
+            {
+                Dock = DockStyle.Fill,
+                Text = Properties.Resources.LicenseInfo.ToString()
+            };
             form.Controls.Add(textBox);
             form.Show();
         }

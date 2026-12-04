@@ -278,14 +278,14 @@ namespace XferSuite.Apps.XYZplotter
             MakePlots();
         }
 
-        private void toolStripButtonViewSpecial_Click(object sender, EventArgs e)
+        private void ToolStripButtonViewSpecial_Click(object sender, EventArgs e)
         {
             comboX.SelectedIndex = (int)Zed.Axes.X;
             comboY.SelectedIndex = (int)Zed.Axes.H;
             comboZ.SelectedIndex = (int)Zed.Axes.None;
         }
 
-        private void toolStripButtonViewStandard_Click(object sender, EventArgs e)
+        private void ToolStripButtonViewStandard_Click(object sender, EventArgs e)
         {
             comboX.SelectedIndex = (int)Zed.Axes.X;
             comboY.SelectedIndex = (int)Zed.Axes.Y;

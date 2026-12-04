@@ -419,7 +419,7 @@
             this.toolStripButtonViewSpecial.Name = "toolStripButtonViewSpecial";
             this.toolStripButtonViewSpecial.Size = new System.Drawing.Size(76, 22);
             this.toolStripButtonViewSpecial.Text = "View Special";
-            this.toolStripButtonViewSpecial.Click += new System.EventHandler(this.toolStripButtonViewSpecial_Click);
+            this.toolStripButtonViewSpecial.Click += new System.EventHandler(this.ToolStripButtonViewSpecial_Click);
             // 
             // toolStripY
             // 
@@ -487,7 +487,7 @@
             this.toolStripButtonViewStandard.Name = "toolStripButtonViewStandard";
             this.toolStripButtonViewStandard.Size = new System.Drawing.Size(86, 22);
             this.toolStripButtonViewStandard.Text = "View Standard";
-            this.toolStripButtonViewStandard.Click += new System.EventHandler(this.toolStripButtonViewStandard_Click);
+            this.toolStripButtonViewStandard.Click += new System.EventHandler(this.ToolStripButtonViewStandard_Click);
             // 
             // toolStripZ
             // 

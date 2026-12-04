@@ -164,7 +164,7 @@ namespace XferSuite.AdvancedTools
         {
             RTBOutput.Text =
                   $";***************************************************************************\n"
-                + $";10Zone Height Calibration\t{DateTime.Today.ToLongDateString()}\n"
+                + $";10Zone Height Calibration\t{DateTime.Today:D}\n"
                 + $"****************************************************************************\n";
             LabelRange.Text = "Range = N/A";
         }

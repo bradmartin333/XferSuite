@@ -380,7 +380,7 @@ namespace XferSuite.Apps.InlinePositions
             this.btnSaveSummary.TabIndex = 0;
             this.btnSaveSummary.Text = "Save Summary";
             this.btnSaveSummary.UseVisualStyleBackColor = true;
-            this.btnSaveSummary.Click += new System.EventHandler(this.btnSaveSummary_Click);
+            this.btnSaveSummary.Click += new System.EventHandler(this.BtnSaveSummary_Click);
             // 
             // btnShowAnglePlots
             // 
@@ -393,7 +393,7 @@ namespace XferSuite.Apps.InlinePositions
             this.btnShowAnglePlots.TabIndex = 2;
             this.btnShowAnglePlots.Text = "Show Angleprint Plots";
             this.btnShowAnglePlots.UseVisualStyleBackColor = true;
-            this.btnShowAnglePlots.Click += new System.EventHandler(this.btnShowAnglePlots_Click);
+            this.btnShowAnglePlots.Click += new System.EventHandler(this.BtnShowAnglePlots_Click);
             // 
             // btnShowFingerprintPlots
             // 
@@ -406,7 +406,7 @@ namespace XferSuite.Apps.InlinePositions
             this.btnShowFingerprintPlots.TabIndex = 1;
             this.btnShowFingerprintPlots.Text = "Show Fingerprint Plots";
             this.btnShowFingerprintPlots.UseVisualStyleBackColor = true;
-            this.btnShowFingerprintPlots.Click += new System.EventHandler(this.btnShowFingerprintPlots_Click);
+            this.btnShowFingerprintPlots.Click += new System.EventHandler(this.BtnShowFingerprintPlots_Click);
             // 
             // dataGridView
             // 
@@ -471,7 +471,7 @@ namespace XferSuite.Apps.InlinePositions
             this.btnApplyDataFilters.TabIndex = 4;
             this.btnApplyDataFilters.Text = "Apply Data Filters";
             this.btnApplyDataFilters.UseVisualStyleBackColor = true;
-            this.btnApplyDataFilters.Click += new System.EventHandler(this.btnApplyDataFilters_Click);
+            this.btnApplyDataFilters.Click += new System.EventHandler(this.BtnApplyDataFilters_Click);
             // 
             // MetroGraphs
             // 
