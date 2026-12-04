@@ -72,7 +72,6 @@ namespace XferSuite.Apps.InlinePositions
         {
             InitializeComponent();
             ResizeEnd += Angleprinting_ResizeEnd;
-            StatsTable.ClearSelectionOnShow(statsGrid);
 
             _Raw = data;
             Tuple<Metro.Position[], Metro.Position[]> _splitData = Metro.missingData(_Raw);
@@ -202,11 +201,11 @@ namespace XferSuite.Apps.InlinePositions
 
         private static readonly StatsTable.Column[] StatsColumns = new StatsTable.Column[]
         {
-            new StatsTable.Column("N", "N", "F0", StatsTable.Shading.Sequential),
-            new StatsTable.Column("Mean Angle Error", "Mean", "F4", StatsTable.Shading.Diverging),
-            new StatsTable.Column("3σ Angle Error", "3σ", "F4", StatsTable.Shading.Sequential),
-            new StatsTable.Column("Min Angle Error", "Min", "F4", StatsTable.Shading.Diverging),
-            new StatsTable.Column("Max Angle Error", "Max", "F4", StatsTable.Shading.Diverging),
+            new StatsTable.Column("N", "F0", StatsTable.Shading.Sequential),
+            new StatsTable.Column("Mean Angle Error", "F4", StatsTable.Shading.Diverging),
+            new StatsTable.Column("3σ Angle Error", "F4", StatsTable.Shading.Sequential),
+            new StatsTable.Column("Min Angle Error", "F4", StatsTable.Shading.Diverging),
+            new StatsTable.Column("Max Angle Error", "F4", StatsTable.Shading.Diverging),
         };
 
         /// <summary>Summarises the plotted (passing) positions of each selected print</summary>
@@ -216,15 +215,15 @@ namespace XferSuite.Apps.InlinePositions
             foreach (int idx in loopSet)
             {
                 Placement.AngleSummary s = Placement.summarizeAngle(printData[idx]);
-                rows.Add(new KeyValuePair<string, double[]>(PrintList.Items[idx].ToString(),
+                rows.Add(new KeyValuePair<string, double[]>((idx + 1).ToString(),
                     new double[] { s.Count, s.Mean, s.ThreeSig, s.Min, s.Max }));
             }
-            StatsTable.Fill(statsGrid, legend, StatsColumns, rows);
+            statsView.Fill(StatsColumns, rows);
         }
 
         private void BtnCopyStats_Click(object sender, EventArgs e)
         {
-            StatsTable.CopyToClipboard(statsGrid, new string[]
+            statsView.CopyToClipboard(new string[]
             {
                 "File\t" + Text,
                 "Threshold X (µm)\t" + ThresholdX,

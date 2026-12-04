@@ -1,16 +1,14 @@
-using System;
-using System.Collections.Generic;
+﻿using System;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
-using System.Text;
 using System.Windows.Forms;
 
 namespace XferSuite.Apps.InlinePositions
 {
     /// <summary>
-    /// Fills the summary stats grid on the Fingerprint and Angleprint forms, shading each column
-    /// so prints can be compared at a glance, and copies it as tab-separated text for Excel
+    /// Column definitions, formatting and colour mapping shared by the stats tables
+    /// on the Fingerprint and Angleprint forms
     /// </summary>
     internal static class StatsTable
     {
@@ -28,15 +26,12 @@ namespace XferSuite.Apps.InlinePositions
         public class Column
         {
             public string Header;
-            /// <summary>Short name shown above this column's colour bar</summary>
-            public string LegendName;
             public string Format;
             public Shading Shading;
 
-            public Column(string header, string legendName, string format, Shading shading)
+            public Column(string header, string format, Shading shading)
             {
                 Header = header;
-                LegendName = legendName;
                 Format = format;
                 Shading = shading;
             }
@@ -76,48 +71,6 @@ namespace XferSuite.Apps.InlinePositions
         }
 
         public static bool IsMissing(double value) => double.IsNaN(value) || double.IsInfinity(value);
-
-        /// <summary>
-        /// Replaces the grid's rows with one per print: the print name, then a value for each column.
-        /// Columns share the grid width.
-        /// </summary>
-        public static void Fill(DataGridView grid, ColorbarLegend legend, Column[] columns, List<KeyValuePair<string, double[]>> rows)
-        {
-            Range[] ranges = new Range[columns.Length];
-            for (int i = 0; i < columns.Length; i++)
-                ranges[i] = Range.Of(rows.Select(r => r.Value[i]).ToArray());
-
-            string[] headers = new string[] { "Print" }.Concat(columns.Select(c => c.Header)).ToArray();
-
-            grid.SuspendLayout();
-            grid.Rows.Clear();
-            if (!grid.Columns.Cast<DataGridViewColumn>().Select(c => c.HeaderText).SequenceEqual(headers))
-            {
-                grid.Columns.Clear();
-                foreach (string header in headers)
-                {
-                    int idx = grid.Columns.Add(header, header);
-                    grid.Columns[idx].SortMode = DataGridViewColumnSortMode.NotSortable;
-                }
-            }
-
-            foreach (KeyValuePair<string, double[]> row in rows)
-            {
-                object[] cells = new object[headers.Length];
-                cells[0] = row.Key;
-                for (int i = 0; i < columns.Length; i++)
-                    cells[i + 1] = Format(row.Value[i], columns[i].Format);
-                grid.Rows.Add(cells);
-            }
-
-            for (int i = 0; i < columns.Length; i++)
-                for (int r = 0; r < rows.Count; r++)
-                    grid.Rows[r].Cells[i + 1].Style.BackColor = ColorAt(rows[r].Value[i], columns[i].Shading, ranges[i]);
-
-            grid.ClearSelection();
-            grid.ResumeLayout();
-            legend.SetColumns(columns, ranges);
-        }
 
         /// <summary>Background colour for a value, relative to the range of its column</summary>
         public static Color ColorAt(double v, Shading shading, Range range)
@@ -164,31 +117,13 @@ namespace XferSuite.Apps.InlinePositions
             return Color.FromArgb((int)(90 + r * 165), (int)(90 + g * 165), (int)(90 + b * 165));
         }
 
-        /// <summary>Stops the grid highlighting its first cell when the window first opens</summary>
-        public static void ClearSelectionOnShow(DataGridView grid)
+        /// <summary>Puts text on the clipboard, retrying in case another program briefly has it open</summary>
+        public static void SetClipboard(string text)
         {
-            void handler(object sender, EventArgs e)
-            {
-                if (!grid.Visible) return;
-                grid.VisibleChanged -= handler;
-                grid.BeginInvoke(new Action(grid.ClearSelection));
-            }
-            grid.VisibleChanged += handler;
-        }
-
-        /// <summary>Copies the context lines and the whole grid to the clipboard as tab-separated text</summary>
-        public static void CopyToClipboard(DataGridView grid, IEnumerable<string> context)
-        {
-            StringBuilder sb = new StringBuilder();
-            foreach (string line in context)
-                sb.AppendLine(line);
-            sb.AppendLine(string.Join("\t", grid.Columns.Cast<DataGridViewColumn>().Select(c => c.HeaderText)));
-            foreach (DataGridViewRow row in grid.Rows)
-                sb.AppendLine(string.Join("\t", row.Cells.Cast<DataGridViewCell>().Select(c => Convert.ToString(c.Value))));
+            if (string.IsNullOrEmpty(text)) return;
             try
             {
-                // Retry in case another program briefly has the clipboard open
-                Clipboard.SetDataObject(sb.ToString(), true, 5, 100);
+                Clipboard.SetDataObject(text, true, 5, 100);
             }
             catch (System.Runtime.InteropServices.ExternalException)
             {

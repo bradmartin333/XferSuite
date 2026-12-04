@@ -288,10 +288,13 @@
     <Compile Include="Apps\InlinePositions\MetroGraphs.Designer.cs">
       <DependentUpon>MetroGraphs.cs</DependentUpon>
     </Compile>
-    <Compile Include="Apps\InlinePositions\ColorbarLegend.cs">
+    <Compile Include="Apps\InlinePositions\ColorBar.cs">
       <SubType>Component</SubType>
     </Compile>
     <Compile Include="Apps\InlinePositions\StatsTable.cs" />
+    <Compile Include="Apps\InlinePositions\StatsView.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
     <Compile Include="Utility\PaletteHost.cs" />
     <Compile Include="Utility\PlexiGlass.cs">
       <SubType>Form</SubType>

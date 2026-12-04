@@ -8,10 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- Fingerprint plots now have a stats table below the plot, with a row for each selected print. It shows the best-fit rotation (µrad) and scale (ppm) of the placement error, and the direction of the error spread's major axis (°). The table covers the devices drawn on the plot, those within the thresholds.
-- Angleprint plots have a similar table for angle error: count, mean, 3σ, minimum and maximum.
-- Each column in the stats tables is shaded so prints can be compared at a glance: blue for negative and red for positive values, white to amber for spreads and counts, and a colour per direction for the major axis. A legend to the right of the table has a vertical colour bar for each column, labelled with the values its colours stand for.
-- A "Copy Stats" button copies the table, with the file name and thresholds, as tab-separated text for pasting into Excel when comparing tools against a baseline.
+- Fingerprint plots now have stats tables below the plot, with a row for each selected print, numbered as in the print list. They show the best-fit rotation (µrad) and scale (ppm) of the placement error, and the direction of the error spread's major axis (°). The stats cover the devices drawn on the plot, those within the thresholds.
+- Angleprint plots have similar tables for angle error: count, mean, 3σ, minimum and maximum.
+- Each stats table is shaded so prints can be compared at a glance: blue for negative and red for positive values, white to amber for spreads and counts, and a colour per direction for the major axis. A vertical colour bar beside each table is labelled with the values its colours stand for. The tables scroll together.
+- A "Copy Stats" button copies the stats, with the file name and thresholds, as tab-separated text for pasting into Excel when comparing tools against a baseline.
+
+### Changed
 
 - `RemoveMedianError` now defaults to `True` for Fingerprint plots.
 - Resolve all VisualStudio warnings in the codebase.
