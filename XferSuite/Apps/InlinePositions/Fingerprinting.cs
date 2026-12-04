@@ -104,7 +104,7 @@ namespace XferSuite.Apps.InlinePositions
             }
         }
 
-        private bool _RemoveMedianError = false;
+        private bool _RemoveMedianError = true;
         [
             Category("User Parameters"),
         ]
