@@ -28,14 +28,40 @@ namespace XferSuite.Apps.InlinePositions
         public class Column
         {
             public string Header;
+            /// <summary>Short name shown above this column's colour bar</summary>
+            public string LegendName;
             public string Format;
             public Shading Shading;
 
-            public Column(string header, string format, Shading shading)
+            public Column(string header, string legendName, string format, Shading shading)
             {
                 Header = header;
+                LegendName = legendName;
                 Format = format;
                 Shading = shading;
+            }
+        }
+
+        /// <summary>The range a column's colours are scaled to</summary>
+        public struct Range
+        {
+            public double Min;
+            public double Max;
+            public double MaxAbs;
+            /// <summary>False when the column has no values to shade</summary>
+            public bool Any;
+
+            public static Range Of(double[] values)
+            {
+                double[] present = values.Where(v => !IsMissing(v)).ToArray();
+                if (present.Length == 0) return new Range();
+                return new Range
+                {
+                    Min = present.Min(),
+                    Max = present.Max(),
+                    MaxAbs = present.Max(v => Math.Abs(v)),
+                    Any = true,
+                };
             }
         }
 
@@ -49,14 +75,18 @@ namespace XferSuite.Apps.InlinePositions
             return IsMissing(value) ? "-" : value.ToString(format, CultureInfo.CurrentCulture);
         }
 
-        private static bool IsMissing(double value) => double.IsNaN(value) || double.IsInfinity(value);
+        public static bool IsMissing(double value) => double.IsNaN(value) || double.IsInfinity(value);
 
         /// <summary>
         /// Replaces the grid's rows with one per print: the print name, then a value for each column.
         /// Columns share the grid width.
         /// </summary>
-        public static void Fill(DataGridView grid, Column[] columns, List<KeyValuePair<string, double[]>> rows)
+        public static void Fill(DataGridView grid, ColorbarLegend legend, Column[] columns, List<KeyValuePair<string, double[]>> rows)
         {
+            Range[] ranges = new Range[columns.Length];
+            for (int i = 0; i < columns.Length; i++)
+                ranges[i] = Range.Of(rows.Select(r => r.Value[i]).ToArray());
+
             string[] headers = new string[] { "Print" }.Concat(columns.Select(c => c.Header)).ToArray();
 
             grid.SuspendLayout();
@@ -81,48 +111,31 @@ namespace XferSuite.Apps.InlinePositions
             }
 
             for (int i = 0; i < columns.Length; i++)
-            {
-                double[] values = rows.Select(r => r.Value[i]).ToArray();
-                Color[] colors = Shade(values, columns[i].Shading);
                 for (int r = 0; r < rows.Count; r++)
-                    grid.Rows[r].Cells[i + 1].Style.BackColor = colors[r];
-            }
+                    grid.Rows[r].Cells[i + 1].Style.BackColor = ColorAt(rows[r].Value[i], columns[i].Shading, ranges[i]);
 
             grid.ClearSelection();
             grid.ResumeLayout();
+            legend.SetColumns(columns, ranges);
         }
 
-        /// <summary>Background colour for each value, relative to the rest of its column</summary>
-        private static Color[] Shade(double[] values, Shading shading)
+        /// <summary>Background colour for a value, relative to the range of its column</summary>
+        public static Color ColorAt(double v, Shading shading, Range range)
         {
-            double[] present = values.Where(v => !IsMissing(v)).ToArray();
-            Color[] colors = Enumerable.Repeat(Color.White, values.Length).ToArray();
-            if (present.Length == 0) return colors;
-
-            double min = present.Min();
-            double max = present.Max();
-            double maxAbs = present.Max(v => Math.Abs(v));
-
-            for (int i = 0; i < values.Length; i++)
+            if (IsMissing(v) || !range.Any) return Color.White;
+            switch (shading)
             {
-                double v = values[i];
-                if (IsMissing(v)) continue;
-                switch (shading)
-                {
-                    case Shading.Sequential:
-                        if (max > min) colors[i] = Blend(Amber, (v - min) / (max - min));
-                        break;
-                    case Shading.Diverging:
-                        if (maxAbs > 0) colors[i] = Blend(v < 0 ? Blue : Red, Math.Abs(v) / maxAbs);
-                        break;
-                    case Shading.Axis:
-                        // Map the 180° period onto the full colour wheel
-                        double hue = ((v % 180) + 180) % 180 * 2;
-                        colors[i] = Blend(FromHue(hue), 0.6);
-                        break;
-                }
+                case Shading.Sequential:
+                    return range.Max > range.Min ? Blend(Amber, (v - range.Min) / (range.Max - range.Min)) : Color.White;
+                case Shading.Diverging:
+                    return range.MaxAbs > 0 ? Blend(v < 0 ? Blue : Red, Math.Abs(v) / range.MaxAbs) : Color.White;
+                case Shading.Axis:
+                    // Map the 180° period onto the full colour wheel
+                    double hue = ((v % 180) + 180) % 180 * 2;
+                    return Blend(FromHue(hue), 0.6);
+                default:
+                    return Color.White;
             }
-            return colors;
         }
 
         /// <summary>Mixes white with the colour, keeping text readable at full strength</summary>

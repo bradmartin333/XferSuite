@@ -295,9 +295,9 @@ namespace XferSuite.Apps.InlinePositions
 
         private static readonly StatsTable.Column[] StatsColumns = new StatsTable.Column[]
         {
-            new StatsTable.Column("Rotation (µrad)", "F1", StatsTable.Shading.Diverging),
-            new StatsTable.Column("Scale (ppm)", "F1", StatsTable.Shading.Diverging),
-            new StatsTable.Column("Major Axis (°)", "F1", StatsTable.Shading.Axis),
+            new StatsTable.Column("Rotation (µrad)", "Rotation", "F1", StatsTable.Shading.Diverging),
+            new StatsTable.Column("Scale (ppm)", "Scale", "F1", StatsTable.Shading.Diverging),
+            new StatsTable.Column("Major Axis (°)", "Axis (°)", "F1", StatsTable.Shading.Axis),
         };
 
         /// <summary>Summarises the plotted (passing) positions of each selected print</summary>
@@ -310,7 +310,7 @@ namespace XferSuite.Apps.InlinePositions
                 rows.Add(new KeyValuePair<string, double[]>(PrintList.Items[idx].ToString(),
                     new double[] { s.Rotation, s.Scale, s.MajorAxisAngle }));
             }
-            StatsTable.Fill(statsGrid, StatsColumns, rows);
+            StatsTable.Fill(statsGrid, legend, StatsColumns, rows);
         }
 
         private void BtnCopyStats_Click(object sender, EventArgs e)

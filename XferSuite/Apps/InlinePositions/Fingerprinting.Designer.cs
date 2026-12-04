@@ -35,8 +35,11 @@ namespace XferSuite.Apps.InlinePositions
             this.plot = new OxyPlot.WindowsForms.PlotView();
             this.btnSavePlot = new System.Windows.Forms.Button();
             this.btnCopyStats = new System.Windows.Forms.Button();
+            this.statsPanel = new System.Windows.Forms.Panel();
             this.statsGrid = new System.Windows.Forms.DataGridView();
+            this.legend = new XferSuite.Apps.InlinePositions.ColorbarLegend();
             this.tableLayoutPanel.SuspendLayout();
+            this.statsPanel.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.statsGrid)).BeginInit();
             this.SuspendLayout();
             // 
@@ -49,7 +52,7 @@ namespace XferSuite.Apps.InlinePositions
             this.tableLayoutPanel.Controls.Add(this.plot, 1, 0);
             this.tableLayoutPanel.Controls.Add(this.btnSavePlot, 0, 1);
             this.tableLayoutPanel.Controls.Add(this.btnCopyStats, 0, 2);
-            this.tableLayoutPanel.Controls.Add(this.statsGrid, 0, 3);
+            this.tableLayoutPanel.Controls.Add(this.statsPanel, 0, 3);
             this.tableLayoutPanel.Dock = System.Windows.Forms.DockStyle.Fill;
             this.tableLayoutPanel.Location = new System.Drawing.Point(0, 0);
             this.tableLayoutPanel.Name = "tableLayoutPanel";
@@ -113,6 +116,17 @@ namespace XferSuite.Apps.InlinePositions
             this.btnCopyStats.UseVisualStyleBackColor = true;
             this.btnCopyStats.Click += new System.EventHandler(this.BtnCopyStats_Click);
             //
+            // statsPanel
+            //
+            this.tableLayoutPanel.SetColumnSpan(this.statsPanel, 2);
+            this.statsPanel.Controls.Add(this.statsGrid);
+            this.statsPanel.Controls.Add(this.legend);
+            this.statsPanel.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.statsPanel.Location = new System.Drawing.Point(3, 453);
+            this.statsPanel.Name = "statsPanel";
+            this.statsPanel.Size = new System.Drawing.Size(754, 144);
+            this.statsPanel.TabIndex = 5;
+            //
             // statsGrid
             //
             this.statsGrid.AllowUserToAddRows = false;
@@ -123,13 +137,20 @@ namespace XferSuite.Apps.InlinePositions
             this.statsGrid.ClipboardCopyMode = System.Windows.Forms.DataGridViewClipboardCopyMode.EnableAlwaysIncludeHeaderText;
             this.statsGrid.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
             this.statsGrid.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.statsGrid.Location = new System.Drawing.Point(3, 453);
+            this.statsGrid.Location = new System.Drawing.Point(0, 0);
             this.statsGrid.Name = "statsGrid";
             this.statsGrid.ReadOnly = true;
             this.statsGrid.RowHeadersVisible = false;
-            this.tableLayoutPanel.SetColumnSpan(this.statsGrid, 2);
-            this.statsGrid.Size = new System.Drawing.Size(754, 144);
-            this.statsGrid.TabIndex = 5;
+            this.statsGrid.Size = new System.Drawing.Size(574, 144);
+            this.statsGrid.TabIndex = 0;
+            //
+            // legend
+            //
+            this.legend.Dock = System.Windows.Forms.DockStyle.Right;
+            this.legend.Location = new System.Drawing.Point(574, 0);
+            this.legend.Name = "legend";
+            this.legend.Size = new System.Drawing.Size(180, 144);
+            this.legend.TabIndex = 1;
             // 
             // Fingerprinting
             // 
@@ -142,6 +163,7 @@ namespace XferSuite.Apps.InlinePositions
             this.Text = "Fingerprinting";
             this.tableLayoutPanel.ResumeLayout(false);
             this.tableLayoutPanel.PerformLayout();
+            this.statsPanel.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)(this.statsGrid)).EndInit();
             this.ResumeLayout(false);
 
@@ -154,6 +176,8 @@ namespace XferSuite.Apps.InlinePositions
         private OxyPlot.WindowsForms.PlotView plot;
         private System.Windows.Forms.Button btnSavePlot;
         private System.Windows.Forms.Button btnCopyStats;
+        private System.Windows.Forms.Panel statsPanel;
         private System.Windows.Forms.DataGridView statsGrid;
+        private XferSuite.Apps.InlinePositions.ColorbarLegend legend;
     }
 }
