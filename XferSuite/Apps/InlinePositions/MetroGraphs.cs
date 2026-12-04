@@ -143,6 +143,8 @@ namespace XferSuite.Apps.InlinePositions
             _Data = _splitData.Item2;
             _Missing = _splitData.Item1;
 
+            // Rebuild the print list from scratch so filtered-out prints don't linger
+            _Prints.Clear();
             string[] indices = Metro.prints(_Raw);
             int printIdx = 1;
             int posIdx = 0;

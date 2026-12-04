@@ -6,7 +6,6 @@
 |---|---|---|
 | High | Camera | Frame bitmaps are never disposed |
 | Medium | Startup | Update check blocks the UI |
-| Medium | Inline Positions | Data filters break print grouping |
 | Medium | Inline Positions | 0% yield prints missing from the yield plot |
 
 ---
@@ -14,11 +13,6 @@
 ## Bugs
 
 ### Inline Positions (`XferHelper/Functions.fs` `Metro`/`Stats`, `Apps/InlinePositions/*`)
-
-**Data filters break print grouping** (Medium)
-- Where: `MetroGraphs.cs:140-158`, `:753`.
-- Problem: `InitializeData()` adds to `_Prints` without clearing it. After **Apply Data Filters**, the print list keeps prints that may no longer exist, so box/sigma/yield plots show stale print slots.
-- Fix: `_Prints.Clear()` at the top of `InitializeData()`.
 
 **0% yield prints missing from the yield plot** (Medium)
 - Where: `MetroGraphs.cs:590-594`.
