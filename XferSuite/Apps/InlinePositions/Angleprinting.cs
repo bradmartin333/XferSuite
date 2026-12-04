@@ -162,10 +162,11 @@ namespace XferSuite.Apps.InlinePositions
 
             var xPositions = Metro.xPos(_Data);
             var yPositions = Metro.yPos(_Data);
-            var xMin = xPositions.Min() - 1;
-            var xMax = xPositions.Max() + 1;
-            var yMin = yPositions.Min() - 1;
-            var yMax = yPositions.Max() + 1;
+            // Fall back to a default range when every position is missing or filtered out
+            var xMin = xPositions.Length > 0 ? xPositions.Min() - 1 : -1;
+            var xMax = xPositions.Length > 0 ? xPositions.Max() + 1 : 1;
+            var yMin = yPositions.Length > 0 ? yPositions.Min() - 1 : -1;
+            var yMax = yPositions.Length > 0 ? yPositions.Max() + 1 : 1;
 
             double plotAspectRatio = (double)plot.Width / plot.Height;
             double dataAspectRatio = (xMax - xMin) / (yMax - yMin);

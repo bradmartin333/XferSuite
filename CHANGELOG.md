@@ -17,3 +17,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Opening a single-format Inlinepositions file no longer causes later normal files (and the Fingerprint/Angleprint windows) to be parsed with the wrong columns. Each file is now parsed by its own header.
 - Applying data filters in Inline Positions no longer leaves filtered-out prints in the box, sigma and yield plots.
 - Prints with 0% functional yield now appear as red points on the Inline Positions yield plot instead of being left off.
+- Inline Positions, Fingerprint and Angleprint windows no longer crash when every position is missing or filtered out.

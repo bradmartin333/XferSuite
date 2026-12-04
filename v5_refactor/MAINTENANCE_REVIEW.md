@@ -13,11 +13,6 @@
 
 ### Inline Positions (`XferHelper/Functions.fs` `Metro`/`Stats`, `Apps/InlinePositions/*`)
 
-**All-missing data crashes the plot windows** (Low)
-- Where: `MetroGraphs.cs:234`, `Fingerprinting.cs:258`, `Angleprinting.cs:165`.
-- Problem: `.Min()`/`.Max()` on an empty array throws when every position is missing or got filtered out.
-- Fix: Guard and fall back to a default axis range.
-
 ### Camera (`Apps/Camera/CameraViewer.cs`)
 
 **Frame bitmaps are never disposed** (High for long sessions)
