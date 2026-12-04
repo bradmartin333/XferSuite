@@ -8,8 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- Each print in the Fingerprint print list now shows its best-fit rotation (µrad) and scale (ppm) of the placement error, with a small picture of both: the print outline turned by its rotation (exaggerated relative to the largest in the file) and grown or shrunk by its scale over a dashed nominal outline. The print list is wider to fit them. The stats cover the devices drawn on the plot, those within the thresholds.
-- New `GraphicScaleMagnitude` Fingerprint setting (default 20000) sets how much the picture exaggerates scale: the outline grows by scale (ppm) × the setting / 1,000,000.
+- Each print in the Fingerprint print list now shows its best-fit rotation (µrad) and scale (ppm) of the placement error, with a small picture of both: the print outline turned by its rotation (exaggerated relative to the largest in the file) over a dashed nominal outline, and shaded orange by the size of its scale. The print list is wider to fit them. The stats cover the devices drawn on the plot, those within the thresholds.
+- New `MaxScalePpm` Fingerprint setting (default 20) sets the scale, in ppm either side of 0, at which the picture's shading is strongest.
 - Each print in the Angleprint print list shows its mean and 3σ angle error.
 - A "Copy Stats" button copies every print's stats, with its region, the file name and thresholds, as tab-separated text for pasting into Excel when comparing tools against a baseline.
 

@@ -118,18 +118,18 @@ namespace XferSuite.Apps.InlinePositions
             }
         }
 
-        private float _GraphicScaleMagnitude = 20000F;
+        private float _MaxScalePpm = 20F;
         [
             Category("User Parameters"),
-            Description("Value to multiply each print's scale by when drawing its picture in the print list. The solid box grows by scale (ppm) x this value / 1,000,000, so at 20000 a scale of 10 ppm draws it 20% larger than the dashed nominal box"),
-            DisplayName("Graphic Scale Magnitude")
+            Description("Scale (ppm) at which a print's picture in the print list is shaded most strongly. The shading shows the scale's size from 0, ignoring its sign; prints at or above this value are shaded fully"),
+            DisplayName("Max Scale (ppm)")
         ]
-        public float GraphicScaleMagnitude
+        public float MaxScalePpm
         {
-            get => _GraphicScaleMagnitude;
+            get => _MaxScalePpm;
             set
             {
-                _GraphicScaleMagnitude = value;
+                _MaxScalePpm = value;
                 PrintList.Invalidate();
             }
         }
@@ -351,7 +351,7 @@ namespace XferSuite.Apps.InlinePositions
             {
                 Placement.Summary s = _Summaries[e.Index];
                 Point text = new Point(glyph.Right + 4, e.Bounds.Y + (e.Bounds.Height - 2 * e.Font.Height) / 2);
-                PrintGlyph.Draw(e.Graphics, glyph, s.Rotation, s.Scale, _MaxRotation, GraphicScaleMagnitude, e.ForeColor, selected);
+                PrintGlyph.Draw(e.Graphics, glyph, s.Rotation, s.Scale, _MaxRotation, MaxScalePpm, e.ForeColor, selected);
                 PrintGlyph.DrawLines(e.Graphics, e.Font, e.ForeColor, text, label,
                     StatsTable.Format(s.Rotation, "F1") + " µrad, " + StatsTable.Format(s.Scale, "F1") + " ppm");
             }
