@@ -29,6 +29,7 @@ namespace XferSuite.Apps.Camera
         private Size LastSize = Size.Empty;
         private Color Color = Color.LawnGreen;
         private RotateFlipTypeSubset RotateFlipType = RotateFlipTypeSubset.RotateNoneFlipNone;
+        private int FramePending = 0; // 1 while a frame is queued for the UI thread
 
         public CameraViewer()
         {
@@ -82,18 +83,45 @@ namespace XferSuite.Apps.Camera
             }
         }
 
+        // Runs on the capture thread
         private void NewFrame(object sender, NewFrameEventArgs eventArgs)
         {
+            // Drop this frame if the UI hasn't shown the previous one yet
+            if (System.Threading.Interlocked.CompareExchange(ref FramePending, 1, 0) != 0) return;
+
+            Bitmap bitmap = null;
             try
             {
-                Bitmap bitmap = (Bitmap)eventArgs.Frame.Clone();
-                Size thisSize = RotateImage(ref bitmap);
-                PictureBox.BackgroundImage = bitmap;
-                if (thisSize != LastSize) DrawCrosshair();
+                bitmap = (Bitmap)eventArgs.Frame.Clone();
+                RotateImage(ref bitmap);
+                BeginInvoke(new Action<Bitmap>(ShowFrame), bitmap);
             }
             catch (Exception ex)
             {
+                bitmap?.Dispose();
+                FramePending = 0;
                 System.Diagnostics.Debug.WriteLine(ex);
+            }
+        }
+
+        // Runs on the UI thread
+        private void ShowFrame(Bitmap bitmap)
+        {
+            try
+            {
+                if (IsDisposed)
+                {
+                    bitmap.Dispose();
+                    return;
+                }
+                Image old = PictureBox.BackgroundImage;
+                PictureBox.BackgroundImage = bitmap;
+                old?.Dispose();
+                if (bitmap.Size != LastSize) DrawCrosshair();
+            }
+            finally
+            {
+                FramePending = 0;
             }
         }
 
@@ -125,12 +153,16 @@ namespace XferSuite.Apps.Camera
             Bitmap bitmap = new Bitmap(PictureBox.BackgroundImage.Width, PictureBox.BackgroundImage.Height);
             if (btnToggleCrosshair.Checked)
             {
-                Pen pen = new Pen(Color.FromArgb(100, Color), bitmap.Height / 150);
-                Graphics g = Graphics.FromImage(bitmap);
-                g.DrawLine(pen, new Point(bitmap.Width / 2, 0), new Point(bitmap.Width / 2, bitmap.Height));
-                g.DrawLine(pen, new Point(0, bitmap.Height / 2), new Point(bitmap.Width, bitmap.Height / 2));
+                using (Pen pen = new Pen(Color.FromArgb(100, Color), bitmap.Height / 150))
+                using (Graphics g = Graphics.FromImage(bitmap))
+                {
+                    g.DrawLine(pen, new Point(bitmap.Width / 2, 0), new Point(bitmap.Width / 2, bitmap.Height));
+                    g.DrawLine(pen, new Point(0, bitmap.Height / 2), new Point(bitmap.Width, bitmap.Height / 2));
+                }
             }
+            Image old = PictureBox.Image;
             PictureBox.Image = bitmap;
+            old?.Dispose();
             LastSize = bitmap.Size;
             UpdateSessionMemory();
         }
@@ -152,8 +184,8 @@ namespace XferSuite.Apps.Camera
 
         private void BtnSaveFrame_Click(object sender, EventArgs e)
         {
-            if (VideoSource == null || !VideoSource.IsRunning) return;
-            Bitmap bitmap = (Bitmap)PictureBox.BackgroundImage.Clone();
+            if (VideoSource == null || !VideoSource.IsRunning || PictureBox.BackgroundImage == null) return;
+            using (Bitmap bitmap = (Bitmap)PictureBox.BackgroundImage.Clone())
             using (SaveFileDialog saveFileDialog = new SaveFileDialog())
             {
                 saveFileDialog.RestoreDirectory = true;

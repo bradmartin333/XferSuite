@@ -4,7 +4,6 @@
 
 | Severity | Area | Issue |
 |---|---|---|
-| High | Camera | Frame bitmaps are never disposed |
 | Medium | Startup | Update check blocks the UI |
 
 ---
@@ -14,12 +13,6 @@
 ### Inline Positions (`XferHelper/Functions.fs` `Metro`/`Stats`, `Apps/InlinePositions/*`)
 
 ### Camera (`Apps/Camera/CameraViewer.cs`)
-
-**Frame bitmaps are never disposed** (High for long sessions)
-- Where: `CameraViewer.cs:85-98`, `:122-136`.
-- Problem: Every frame clones a full bitmap into `BackgroundImage` without disposing the previous one, and the assignment happens on the capture thread. GDI+ memory is native and the GC doesn't see it, so memory grows and the app can throw `OutOfMemory` or show the red-X control. `DrawCrosshair` also leaks a `Pen`, a `Graphics`, and the previous overlay bitmap.
-- Fix: Marshal to the UI thread with `BeginInvoke`, swap the image, and dispose the old one. Wrap the `Pen`/`Graphics` in `using`.
-- Compat: None.
 
 **Session-memory file is written on every pixel of a window drag** (Low)
 - Where: `CameraViewer.cs:41`, `:202`.

@@ -18,3 +18,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Applying data filters in Inline Positions no longer leaves filtered-out prints in the box, sigma and yield plots.
 - Prints with 0% functional yield now appear as red points on the Inline Positions yield plot instead of being left off.
 - Inline Positions, Fingerprint and Angleprint windows no longer crash when every position is missing or filtered out.
+- The Camera viewer no longer leaks memory with every video frame, so it can stay open for long sessions without slowing down or crashing.
