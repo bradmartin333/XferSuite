@@ -122,6 +122,8 @@ namespace XferSuite.Apps.InlinePositions
         public Fingerprinting(Metro.Position[] data)
         {
             InitializeComponent();
+            // Each entry has two lines of text, and the font grows with display scaling
+            PrintList.ItemHeight = Math.Max(PrintList.ItemHeight, 2 * PrintList.Font.Height + 6);
             ResizeEnd += Fingerprinting_ResizeEnd;
 
             _raw = data;
@@ -357,6 +359,7 @@ namespace XferSuite.Apps.InlinePositions
                     "File\t" + Text,
                     "Threshold X (µm)\t" + ThresholdX,
                     "Threshold Y (µm)\t" + ThresholdY,
+                    "Remove Median Error\t" + RemoveMedianError,
                 },
                 new string[] { "Print", "Region (RR, RC, R, C)", "Rotation (µrad)", "Major Axis (°)" },
                 _Summaries.Select((s, i) => new string[]

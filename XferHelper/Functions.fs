@@ -336,9 +336,16 @@ module Placement =
             let c = Statistics.Variance ey
             let b = Statistics.Covariance(ex, ey)
 
+            // No major axis when the spread is the same in every direction, or there is none
+            let majorAxis =
+                if abs (a - c) + abs b <= 1e-9 * (a + c) then
+                    nan
+                else
+                    0.5 * Math.Atan2(2.0 * b, a - c) * 180.0 / Math.PI
+
             // µm/mm is 1e-3, so x1000 gives µrad
             { Rotation = theta * 1e3
-              MajorAxisAngle = 0.5 * Math.Atan2(2.0 * b, a - c) * 180.0 / Math.PI }
+              MajorAxisAngle = majorAxis }
 
 module Zed =
     type Axes =

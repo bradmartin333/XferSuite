@@ -5,7 +5,7 @@ using System.Windows.Forms;
 
 namespace XferSuite.Apps.InlinePositions
 {
-    /// <summary>Formatting and copying for the per-print stats on the Fingerprint and Angleprint forms</summary>
+    /// <summary>Formatting and copying for the per-print stats on the Fingerprint form</summary>
     internal static class StatsTable
     {
         /// <summary>Formats a value, showing a dash when it couldn't be computed</summary>

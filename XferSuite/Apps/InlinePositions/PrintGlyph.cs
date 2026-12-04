@@ -7,7 +7,7 @@ using XferHelper;
 namespace XferSuite.Apps.InlinePositions
 {
     /// <summary>
-    /// Draws the entries of the Fingerprint and Angleprint print lists, with each print's stats
+    /// Draws the entries of the Fingerprint print list, with each print's stats
     /// </summary>
     internal static class PrintGlyph
     {
