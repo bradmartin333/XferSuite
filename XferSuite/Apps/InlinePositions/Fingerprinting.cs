@@ -14,7 +14,7 @@ namespace XferSuite.Apps.InlinePositions
 {
     public partial class Fingerprinting : Form
     {
-        private float _VectorMagnitude = 500F;
+        private float _VectorMagnitude = 1500F;
         [
             Category("User Parameters"),
             Description("Value to multiply position error by")
@@ -115,6 +115,22 @@ namespace XferSuite.Apps.InlinePositions
             {
                 _RemoveMedianError = value;
                 MakePlot();
+            }
+        }
+
+        private float _GraphicScaleMagnitude = 20000F;
+        [
+            Category("User Parameters"),
+            Description("Value to multiply each print's scale by when drawing its picture in the print list. The solid box grows by scale (ppm) x this value / 1,000,000, so at 20000 a scale of 10 ppm draws it 20% larger than the dashed nominal box"),
+            DisplayName("Graphic Scale Magnitude")
+        ]
+        public float GraphicScaleMagnitude
+        {
+            get => _GraphicScaleMagnitude;
+            set
+            {
+                _GraphicScaleMagnitude = value;
+                PrintList.Invalidate();
             }
         }
 
@@ -313,37 +329,35 @@ namespace XferSuite.Apps.InlinePositions
 
         private Placement.Summary[] _Summaries;
         private double _MaxRotation;
-        private double _MaxScale;
 
         /// <summary>Summarises the plotted (passing) positions of every print for the print list</summary>
         private void UpdateStats(IDictionary<string, Metro.Position[]> plotDataByPrint)
         {
             _Summaries = _prints.Select(p => Placement.summarize(Metro.printFrom(plotDataByPrint, p))).ToArray();
             _MaxRotation = StatsTable.MaxAbs(_Summaries.Select(s => s.Rotation));
-            _MaxScale = StatsTable.MaxAbs(_Summaries.Select(s => s.Scale));
             PrintList.Invalidate();
         }
 
-        /// <summary>Draws each print with a picture of its rotation, scale and major axis, and the values</summary>
+        /// <summary>Draws each print with a picture of its rotation and scale, and the values</summary>
         private void PrintList_DrawItem(object sender, DrawItemEventArgs e)
         {
             if (e.Index < 0) return;
             e.DrawBackground();
             bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
             Rectangle glyph = new Rectangle(e.Bounds.X + 2, e.Bounds.Y + 2, e.Bounds.Height - 4, e.Bounds.Height - 4);
-            Point text = new Point(glyph.Right + 4, e.Bounds.Y + (e.Bounds.Height - 3 * e.Font.Height) / 2);
             string label = PrintList.Items[e.Index].ToString();
 
             if (_Summaries != null && e.Index < _Summaries.Length)
             {
                 Placement.Summary s = _Summaries[e.Index];
-                PrintGlyph.Draw(e.Graphics, glyph, s, _MaxRotation, _MaxScale, e.ForeColor, selected);
+                Point text = new Point(glyph.Right + 4, e.Bounds.Y + (e.Bounds.Height - 2 * e.Font.Height) / 2);
+                PrintGlyph.Draw(e.Graphics, glyph, s.Rotation, s.Scale, _MaxRotation, GraphicScaleMagnitude, e.ForeColor, selected);
                 PrintGlyph.DrawLines(e.Graphics, e.Font, e.ForeColor, text, label,
-                    "Rotation " + StatsTable.Format(s.Rotation, "F1") + " µrad",
-                    "Scale " + StatsTable.Format(s.Scale, "F1") + " ppm   Axis " + StatsTable.Format(s.MajorAxisAngle, "F1") + "°");
+                    StatsTable.Format(s.Rotation, "F1") + " µrad, " + StatsTable.Format(s.Scale, "F1") + " ppm");
             }
             else
             {
+                Point text = new Point(glyph.Right + 4, e.Bounds.Y + (e.Bounds.Height - e.Font.Height) / 2);
                 PrintGlyph.DrawLines(e.Graphics, e.Font, e.ForeColor, text, label);
             }
             e.DrawFocusRectangle();

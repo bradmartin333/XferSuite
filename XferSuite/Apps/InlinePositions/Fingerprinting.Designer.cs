@@ -63,7 +63,7 @@ namespace XferSuite.Apps.InlinePositions
             this.PrintList.DrawMode = System.Windows.Forms.DrawMode.OwnerDrawFixed;
             this.PrintList.FormattingEnabled = true;
             this.PrintList.IntegralHeight = false;
-            this.PrintList.ItemHeight = 46;
+            this.PrintList.ItemHeight = 36;
             this.PrintList.Location = new System.Drawing.Point(3, 3);
             this.PrintList.Name = "PrintList";
             this.PrintList.SelectionMode = System.Windows.Forms.SelectionMode.MultiExtended;
