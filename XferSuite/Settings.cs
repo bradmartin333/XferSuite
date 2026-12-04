@@ -28,6 +28,7 @@ namespace XferSuite
                 e.Cancel = true;
                 Hide();
             }
+            base.OnFormClosing(e);
         }
 
         public async void CheckForUpdates()

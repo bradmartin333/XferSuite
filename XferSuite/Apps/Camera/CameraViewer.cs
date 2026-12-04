@@ -57,6 +57,7 @@ namespace XferSuite.Apps.Camera
         {
             EndStream();
             CameraViewer_WindowChanged(this, e); // Catches maximize/restore, which don't raise ResizeEnd
+            base.OnFormClosing(e);
         }
 
         private void StartStream(string moniker)

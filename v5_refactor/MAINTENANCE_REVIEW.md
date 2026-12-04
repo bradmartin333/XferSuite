@@ -2,8 +2,6 @@
 
 ## Robustness, resource hygiene & performance (no visible change)
 
-- **`OnFormClosing` overrides skip `base.OnFormClosing(e)`** (`MainMenu.cs:26`, `CameraViewer.cs:56`), so `FormClosing` subscribers never fire.
-- **`MainMenu.CreateForm` allocates a throwaway `new Form()`** (`MainMenu.cs:63`). Use `Form form = null;`.
 - **Empty `catch` blocks** hide real errors. Optionally add a global `Application.ThreadException` / `AppDomain.UnhandledException` logger in `Program.cs` that **only** writes to `%LOCALAPPDATA%\XferSuite\logs` and keeps the default dialog.
 - **Fragile update parsing:** `Settings.cs:57-61` regex-scrapes the tags JSON and takes `matches[1]`. It works today (the API returns `v4.11` first, sorted by version), but a field-order change breaks it silently. Prefer `/releases/latest` → `tag_name` with a real JSON parse.
 - **Performance (Inline Positions):**

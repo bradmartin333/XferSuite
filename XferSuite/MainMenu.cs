@@ -27,6 +27,7 @@ namespace XferSuite
         {
             foreach (Apps.Camera.CameraViewer cameraViewer in Application.OpenForms.OfType<Apps.Camera.CameraViewer>())
                 cameraViewer.EndStream();
+            base.OnFormClosing(e);
         }
 
         private void Btn_Click(object sender, EventArgs e)
@@ -60,7 +61,7 @@ namespace XferSuite
 
         private void CreateForm(int idx, string path)
         {
-            Form form = new Form();
+            Form form;
             switch (idx)
             {
                 case 0:
