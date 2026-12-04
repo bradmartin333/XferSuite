@@ -19,6 +19,7 @@ namespace XferSuite.Apps.InlinePositions
 
         private readonly TableLayoutPanel _Layout;
         private readonly VScrollBar _Scroll;
+        private readonly Panel _ScrollHost;
         private readonly List<DataGridView> _Grids = new List<DataGridView>();
         private readonly List<ColorBar> _Bars = new List<ColorBar>();
         private StatsTable.Column[] _Columns;
@@ -29,10 +30,19 @@ namespace XferSuite.Apps.InlinePositions
         {
             _Layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
             _Layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            _Scroll = new VScrollBar { Dock = DockStyle.Right, Visible = false };
+            // Sits below the header row like a grid's own scrollbar
+            _Scroll = new VScrollBar { Dock = DockStyle.Fill };
             _Scroll.ValueChanged += (s, e) => ScrollTo(_Scroll.Value);
+            _ScrollHost = new Panel
+            {
+                Dock = DockStyle.Right,
+                Width = SystemInformation.VerticalScrollBarWidth,
+                Padding = new Padding(0, HeaderHeight, 0, 0),
+                Visible = false,
+            };
+            _ScrollHost.Controls.Add(_Scroll);
             Controls.Add(_Layout);
-            Controls.Add(_Scroll);
+            Controls.Add(_ScrollHost);
         }
 
         /// <summary>
@@ -88,20 +98,22 @@ namespace XferSuite.Apps.InlinePositions
 
             _Layout.ColumnCount = 1 + columns.Length * 2;
             _Layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PrintColumnWidth));
-            AddGrid("Print", 0);
+            AddGrid("Print", 0, true);
             for (int i = 0; i < columns.Length; i++)
             {
                 _Layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F / columns.Length));
                 _Layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-                AddGrid(columns[i].Header, 1 + i * 2);
-                ColorBar bar = new ColorBar { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new Padding(0, HeaderHeight, 0, 0) };
+                // The first stat table shares its left line with the print table
+                AddGrid(columns[i].Header, 1 + i * 2, i > 0);
+                ColorBar bar = new ColorBar { Dock = DockStyle.Fill, Margin = Padding.Empty };
                 _Bars.Add(bar);
                 _Layout.Controls.Add(bar, 2 + i * 2, 0);
             }
             _Layout.ResumeLayout();
         }
 
-        private void AddGrid(string header, int column)
+        /// <param name="leftLine">False when the table to the left already draws the line between them</param>
+        private void AddGrid(string header, int column, bool leftLine)
         {
             DataGridView grid = new DataGridView
             {
@@ -115,12 +127,27 @@ namespace XferSuite.Apps.InlinePositions
                 RowHeadersVisible = false,
                 ScrollBars = ScrollBars.None,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-                BackgroundColor = SystemColors.Window,
+                // No outer box and no white area below the last row, just the cell gridlines
+                BorderStyle = BorderStyle.None,
+                BackgroundColor = SystemColors.Control,
                 // Same header height everywhere so rows line up across the tables
                 ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
                 ColumnHeadersHeight = HeaderHeight,
             };
+            DataGridViewAdvancedCellBorderStyle lineLeft = leftLine
+                ? DataGridViewAdvancedCellBorderStyle.Single
+                : DataGridViewAdvancedCellBorderStyle.None;
+            grid.AdvancedCellBorderStyle.Left = lineLeft;
+            grid.AdvancedCellBorderStyle.Right = DataGridViewAdvancedCellBorderStyle.Single;
+            grid.AdvancedCellBorderStyle.Top = DataGridViewAdvancedCellBorderStyle.None;
+            grid.AdvancedCellBorderStyle.Bottom = DataGridViewAdvancedCellBorderStyle.Single;
+            grid.AdvancedColumnHeadersBorderStyle.Left = lineLeft;
+            grid.AdvancedColumnHeadersBorderStyle.Right = DataGridViewAdvancedCellBorderStyle.Single;
+            grid.AdvancedColumnHeadersBorderStyle.Top = DataGridViewAdvancedCellBorderStyle.Single;
+            grid.AdvancedColumnHeadersBorderStyle.Bottom = DataGridViewAdvancedCellBorderStyle.Single;
             grid.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.True;
+            grid.ColumnHeadersDefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            grid.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
             int idx = grid.Columns.Add(header, header);
             grid.Columns[idx].SortMode = DataGridViewColumnSortMode.NotSortable;
             grid.MouseWheel += Grid_MouseWheel;
@@ -147,12 +174,12 @@ namespace XferSuite.Apps.InlinePositions
                 _Scroll.Maximum = rows - 1;
                 _Scroll.LargeChange = visible;
                 _Scroll.SmallChange = 1;
-                _Scroll.Visible = true;
+                _ScrollHost.Visible = true;
                 if (_Scroll.Value > MaxFirstRow()) _Scroll.Value = MaxFirstRow();
             }
             else
             {
-                _Scroll.Visible = false;
+                _ScrollHost.Visible = false;
                 _Scroll.Value = 0;
             }
             ScrollTo(_Scroll.Value);
@@ -162,7 +189,7 @@ namespace XferSuite.Apps.InlinePositions
 
         private void Grid_MouseWheel(object sender, MouseEventArgs e)
         {
-            if (!_Scroll.Visible) return;
+            if (!_ScrollHost.Visible) return;
             int lines = -e.Delta / 120 * SystemInformation.MouseWheelScrollLines;
             _Scroll.Value = Math.Max(0, Math.Min(MaxFirstRow(), _Scroll.Value + lines));
             if (e is HandledMouseEventArgs handled) handled.Handled = true;
@@ -174,7 +201,7 @@ namespace XferSuite.Apps.InlinePositions
             if (_Syncing || e.ScrollOrientation != ScrollOrientation.VerticalScroll) return;
             int first = ((DataGridView)sender).FirstDisplayedScrollingRowIndex;
             if (first < 0) return;
-            if (_Scroll.Visible) _Scroll.Value = Math.Min(MaxFirstRow(), first);
+            if (_ScrollHost.Visible) _Scroll.Value = Math.Min(MaxFirstRow(), first);
             else ScrollTo(first);
         }
 
