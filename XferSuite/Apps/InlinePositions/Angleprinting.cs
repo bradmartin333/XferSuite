@@ -132,8 +132,9 @@ namespace XferSuite.Apps.InlinePositions
 
             // Obtain and plot data for selected list box indices
             Metro.Position[][] printData = new Metro.Position[_Prints.Count()][];
+            IDictionary<string, Metro.Position[]> plotDataByPrint = Metro.groupByPrint(plotData);
             foreach (int idx in loopSet)
-                printData[idx] = Metro.getPrint(_Prints[idx], plotData);
+                printData[idx] = Metro.printFrom(plotDataByPrint, _Prints[idx]);
             foreach (int idx in loopSet)
                 for (int i = 0; i < printData[idx].Length; i++)
                     anglePlot.Series.Add(PlotAngle(printData[idx][i], idx));

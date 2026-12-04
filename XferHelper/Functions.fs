@@ -184,6 +184,18 @@ module Metro =
         data
         |> Array.filter (fun x -> x.RR = RR && x.RC = RC && x.R = R && x.C = C)
 
+    /// <returns>Positions grouped by print, keyed by the same RR RC R C strings as prints</returns>
+    let groupByPrint (data: Position []) : System.Collections.Generic.IDictionary<string, Position []> =
+        data
+        |> Array.groupBy (fun x -> string (x.RR, x.RC, x.R, x.C))
+        |> dict
+
+    /// <returns>Positions for one print from groupByPrint, or an empty array if it has none</returns>
+    let printFrom (groups: System.Collections.Generic.IDictionary<string, Position []>) (index: string) =
+        match groups.TryGetValue index with
+        | true, positions -> positions
+        | _ -> [||]
+
     let xPos (data: Position []) = data |> Array.map (fun x -> x.X)
 
     let yPos (data: Position []) = data |> Array.map (fun x -> x.Y)

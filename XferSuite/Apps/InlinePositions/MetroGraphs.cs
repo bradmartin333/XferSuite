@@ -120,6 +120,8 @@ namespace XferSuite.Apps.InlinePositions
         private Metro.Position[] _Missing;
         private Metro.Position[] _Pass;
         private Metro.Position[] _Fail;
+        private IDictionary<string, Metro.Position[]> _RawByPrint;
+        private IDictionary<string, Metro.Position[]> _PassByPrint;
         readonly List<string> _Prints = new List<string>();
 
         public MetroGraphs(string path)
@@ -159,6 +161,7 @@ namespace XferSuite.Apps.InlinePositions
                 posIdx += 1;
             }
 
+            _RawByPrint = Metro.groupByPrint(_Raw);
             MakePlots();
 
             return true;
@@ -180,6 +183,7 @@ namespace XferSuite.Apps.InlinePositions
             Tuple<Metro.Position[], Metro.Position[]> _scoredData = Metro.failData(_Data);
             _Pass = _scoredData.Item2;
             _Fail = _scoredData.Item1;
+            _PassByPrint = Metro.groupByPrint(_Pass);
 
             PlotModel scatter = new PlotModel() { TitleFontSize = 15 };
             double[] passX = Metro.xPos(_Pass);
@@ -459,11 +463,11 @@ namespace XferSuite.Apps.InlinePositions
                 double[] data = new double[_Raw.Length];
                 if (axis == "X")
                 {
-                    data = Metro.xError(Metro.getPrint(print, _Pass));
+                    data = Metro.xError(Metro.printFrom(_PassByPrint, print));
                 }
                 else if (axis == "Y")
                 {
-                    data = Metro.yError(Metro.getPrint(print, _Pass));
+                    data = Metro.yError(Metro.printFrom(_PassByPrint, print));
                 }
                 if (data.Length == 0)
                 {
@@ -551,11 +555,11 @@ namespace XferSuite.Apps.InlinePositions
                 double[] data = new double[_Raw.Length];
                 if (axis == "X")
                 {
-                    data = Metro.xError(Metro.getPrint(print, _Pass));
+                    data = Metro.xError(Metro.printFrom(_PassByPrint, print));
                 }
                 else if (axis == "Y")
                 {
-                    data = Metro.yError(Metro.getPrint(print, _Pass));
+                    data = Metro.yError(Metro.printFrom(_PassByPrint, print));
                 }
                 if (data.Length == 0)
                 {
@@ -595,8 +599,8 @@ namespace XferSuite.Apps.InlinePositions
             foreach (string print in _Prints)
             {
                 // Prints with 0% functional yield are still plotted (in red) so the worst prints are visible
-                int FYld = Metro.getPrint(print, _Pass).Length;
-                double yld = (FYld / (float) Metro.getPrint(print, _Raw).Length) * 100;
+                int FYld = Metro.printFrom(_PassByPrint, print).Length;
+                double yld = (FYld / (float) Metro.printFrom(_RawByPrint, print).Length) * 100;
                 yieldList.Add(yld);
                 if (yld < TargetYield)
                 {

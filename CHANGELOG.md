@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The update check now reads the latest published GitHub release instead of scraping the tag list, so a change in GitHub's response layout can't break it.
 - Inline Positions draws the histogram normal curves faster on large files.
 - Opening an Inlinepositions file is faster, because the format check reads only the header instead of the whole file.
+- Inline Positions, Fingerprint and Angleprint redraw faster on files with many prints.
 
 ### Fixed
 

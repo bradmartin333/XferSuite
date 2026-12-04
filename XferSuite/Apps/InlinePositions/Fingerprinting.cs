@@ -200,11 +200,12 @@ namespace XferSuite.Apps.InlinePositions
                 }
             }
 
+            IDictionary<string, Metro.Position[]> plotDataByPrint = Metro.groupByPrint(plotData);
             if (!_ShowEntropy)
             {
                 foreach (int idx in loopSet)
                 {
-                    Metro.Position[] printData = Metro.getPrint(_prints[idx], plotData);
+                    Metro.Position[] printData = Metro.printFrom(plotDataByPrint, _prints[idx]);
                     double[] normError = Metro.normErrorRange(printData, xErrorMedian, yErrorMedian);
                     for (int i = 0; i < printData.Length; i++)
                     {
@@ -218,7 +219,7 @@ namespace XferSuite.Apps.InlinePositions
                 double[] printEntropy = new double[_prints.Count()];
                 foreach (int idx in loopSet)
                 {
-                    printData[idx] = Metro.getPrint(_prints[idx], plotData);
+                    printData[idx] = Metro.printFrom(plotDataByPrint, _prints[idx]);
                     printEntropy[idx] = Metro.nextMagnitudeEntropy(printData[idx], xErrorMedian, yErrorMedian) / 1e10;
                 }
                 foreach (int idx in loopSet)
