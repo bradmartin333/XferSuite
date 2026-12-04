@@ -37,7 +37,6 @@ namespace XferSuite.Apps.InlinePositions
         {
             _Layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
             _Layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            // Sits below the header row like a grid's own scrollbar
             _Scroll = new VScrollBar { Dock = DockStyle.Fill };
             _Scroll.ValueChanged += (s, e) => ScrollTo(_Scroll.Value);
             // The classic look keeps the track and arrows on screen, where the Windows 11 style
@@ -47,7 +46,6 @@ namespace XferSuite.Apps.InlinePositions
             {
                 Dock = DockStyle.Right,
                 Width = SystemInformation.VerticalScrollBarWidth,
-                Padding = new Padding(0, HeaderHeight, 0, 0),
                 Visible = false,
             };
             _ScrollHost.Controls.Add(_Scroll);

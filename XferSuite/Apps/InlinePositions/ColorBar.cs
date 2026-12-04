@@ -41,7 +41,11 @@ namespace XferSuite.Apps.InlinePositions
         {
             switch (_Column.Shading)
             {
-                case StatsTable.Shading.Diverging: hi = _Range.MaxAbs; lo = -_Range.MaxAbs; break;
+                // Only show the half of the scale the values actually reach, such as 0 to max when none are negative
+                case StatsTable.Shading.Diverging:
+                    hi = _Range.Max > 0 ? _Range.MaxAbs : 0;
+                    lo = _Range.Min < 0 ? -_Range.MaxAbs : 0;
+                    break;
                 default: hi = _Range.Max; lo = _Range.Min; break;
             }
         }
@@ -57,7 +61,7 @@ namespace XferSuite.Apps.InlinePositions
                 (StatsTable.Format(hi, _Column.Format), 0.0),
                 (StatsTable.Format(lo, _Column.Format), 1.0),
             };
-            if (_Column.Shading == StatsTable.Shading.Diverging) labels.Add(("0", 0.5));
+            if (_Column.Shading == StatsTable.Shading.Diverging && hi > 0 && lo < 0) labels.Add(("0", 0.5));
             return labels.ToArray();
         }
 
