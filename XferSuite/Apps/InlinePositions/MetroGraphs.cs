@@ -383,10 +383,14 @@ namespace XferSuite.Apps.InlinePositions
             LineSeries lineSeries = new LineSeries() { StrokeThickness = 3, Color = OxyColors.LightGreen };
             try
             {
-                for (double i = data.Min(); i < data.Max(); i += 0.01)
-                {
-                    lineSeries.Points.Add(new DataPoint(i, Stats.normVal(data, i)));
-                }
+                double max = data.Max();
+                List<double> points = new List<double>();
+                for (double i = data.Min(); i < max; i += 0.01)
+                    points.Add(i);
+                // Build the distribution once rather than once per point
+                double[] densities = Stats.normDensities(data, points.ToArray());
+                for (int idx = 0; idx < points.Count; idx++)
+                    lineSeries.Points.Add(new DataPoint(points[idx], densities[idx]));
             }
             catch (Exception)
             {

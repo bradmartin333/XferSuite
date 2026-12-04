@@ -19,6 +19,11 @@ module Stats =
         let norm = Normal.WithMeanStdDev(mean (data), stdDev (data))
         norm.Density(i)
 
+    /// <returns>Probability densities at each of the points for the distribution data</returns>
+    let normDensities (data: float []) (points: float []) : float [] =
+        let norm = Normal.WithMeanStdDev(mean (data), stdDev (data))
+        points |> Array.map norm.Density
+
     let summary (data: float []) = Statistics.FiveNumberSummary(data)
 
     let range (data: float []) = data.Maximum() - data.Minimum()
