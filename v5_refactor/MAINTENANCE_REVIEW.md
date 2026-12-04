@@ -4,7 +4,6 @@
 
 | Severity | Area | Issue |
 |---|---|---|
-| High | Inline Positions | Single-format flag is never reset |
 | High | Camera | Frame bitmaps are never disposed |
 | Medium | Startup | Update check blocks the UI |
 | Medium | Inline Positions | Data filters break print grouping |
@@ -15,13 +14,6 @@
 ## Bugs
 
 ### Inline Positions (`XferHelper/Functions.fs` `Metro`/`Stats`, `Apps/InlinePositions/*`)
-
-**Single-format flag is never reset** (High)
-- Where: `XferHelper/Functions.fs:43`, `:45-58`.
-- Problem: `verify` sets `single <- true` for single-format files but never sets it back to `false` for normal files. `toPosition` reads it on every row.
-- Impact: Open a single-format Inlinepositions file, then a normal one, and the normal one is parsed with the wrong column map. You get garbage numbers or a parse exception. It also bites later: the **Fingerprint** and **Angleprint** buttons call `Metro.data(_Path)` again (`MetroGraphs.cs:727,734`), so an older window can re-read its file with whatever the flag was last set to.
-- Fix: Set `single <- false` in the other branches of `verify`. Better: have `reader` detect the format from the file's own header so nothing global is involved.
-- Compat: None. Correct files parse the same way.
 
 **Data filters break print grouping** (Medium)
 - Where: `MetroGraphs.cs:140-158`, `:753`.

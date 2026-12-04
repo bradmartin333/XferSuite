@@ -40,7 +40,10 @@ module Metro =
     let CSVschemaSingleAPR2021 =
         "Inline_Trial\tImage_Number\tX_Position\tY_Position\tStamp_R\tStamp_C\tX_error\tY_error\tYield_Measure\tAlignment_Measure\tAngle_error\tTarget_Score\tTarget_Contrast\tSource_Score\tSource_Contrast"
 
-    let mutable single: bool = false
+    /// <summary>True if the header line is one of the single-format schemas</summary>
+    let isSingle (header: string) =
+        header = CSVschemaSingle
+        || header = CSVschemaSingleAPR2021
 
     let verify (path: string) =
         let data = File.ReadAllLines path
@@ -50,9 +53,7 @@ module Metro =
         else if data.[0] = CSVschema
                 || data.[0] = CSVschemaAPR2021 then
             1
-        elif data.[0] = CSVschemaSingle
-             || data.[0] = CSVschemaSingleAPR2021 then
-            single <- true
+        elif isSingle data.[0] then
             2
         else
             3 //Fail
@@ -74,7 +75,7 @@ module Metro =
           mutable Aln: string
           AE: float }
 
-    let toPosition (csvData: string) =
+    let toPosition (single: bool) (csvData: string) =
         let columns = csvData.Split('\t')
         let Num = int columns.[1]
         let X = float columns.[2]
@@ -144,10 +145,12 @@ module Metro =
 
     let reader (path: string) =
         let data = File.ReadAllLines path
+        // Detect the format from this file's own header so earlier files can't affect parsing
+        let single = isSingle data.[0]
 
         data.[1..]
         |> Array.filter (fun x -> x <> "")
-        |> Array.map toPosition
+        |> Array.map (toPosition single)
 
     let data (path: string) = reader path
 
