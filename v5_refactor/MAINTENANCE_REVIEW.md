@@ -6,4 +6,3 @@
 - **Performance (Inline Positions):**
   - `Metro.getPrint` filters the full array once per print, several times per redraw. Group once in the constructor.
   - Fingerprint and Angleprint create one OxyPlot series per device (`Fingerprinting.cs:211`, `Angleprinting.cs:198`), which is slow above ~10k devices and on every resize.
-  - `Metro.verify` reads the whole file just to check the header.

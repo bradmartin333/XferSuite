@@ -51,7 +51,8 @@ module Metro =
         || header = CSVschemaSingleAPR2021
 
     let verify (path: string) =
-        let data = File.ReadAllLines path
+        // Only the header and the first data line are needed
+        let data = File.ReadLines path |> Seq.truncate 2 |> Seq.toArray
 
         if data.Length < 2 then
             0 //Insufficient Data/Empty File
@@ -151,7 +152,7 @@ module Metro =
     let reader (path: string) =
         let data = File.ReadAllLines path
         // Detect the format from this file's own header so earlier files can't affect parsing
-        let single = isSingle data.[0]
+        let single = data.Length > 0 && isSingle data.[0]
 
         data.[1..]
         |> Array.filter (fun x -> x <> "")
