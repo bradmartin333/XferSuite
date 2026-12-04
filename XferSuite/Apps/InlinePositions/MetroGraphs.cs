@@ -589,12 +589,8 @@ namespace XferSuite.Apps.InlinePositions
 
             foreach (string print in _Prints)
             {
+                // Prints with 0% functional yield are still plotted (in red) so the worst prints are visible
                 int FYld = Metro.getPrint(print, _Pass).Length;
-                if (FYld == 0)
-                {
-                    continue;
-                }
-
                 double yld = (FYld / (float) Metro.getPrint(print, _Raw).Length) * 100;
                 yieldList.Add(yld);
                 if (yld < TargetYield)

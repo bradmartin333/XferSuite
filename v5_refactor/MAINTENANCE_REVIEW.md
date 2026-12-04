@@ -6,20 +6,12 @@
 |---|---|---|
 | High | Camera | Frame bitmaps are never disposed |
 | Medium | Startup | Update check blocks the UI |
-| Medium | Inline Positions | 0% yield prints missing from the yield plot |
 
 ---
 
 ## Bugs
 
 ### Inline Positions (`XferHelper/Functions.fs` `Metro`/`Stats`, `Apps/InlinePositions/*`)
-
-**0% yield prints missing from the yield plot** (Medium)
-- Where: `MetroGraphs.cs:590-594`.
-- Problem: `if (FYld == 0) continue;` skips the print.
-- Impact: The worst prints disappear from the plot whose job is to flag bad prints.
-- Fix: Plot them as a red point at 0%.
-- Compat: Visible change (an extra red point). It's a correction, but tell users.
 
 **All-missing data crashes the plot windows** (Low)
 - Where: `MetroGraphs.cs:234`, `Fingerprinting.cs:258`, `Angleprinting.cs:165`.
