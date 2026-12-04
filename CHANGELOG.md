@@ -21,3 +21,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The Camera viewer no longer leaks memory with every video frame, so it can stay open for long sessions without slowing down or crashing.
 - The Camera viewer no longer rewrites its session-memory file continuously while the window is dragged. It saves when a move or resize ends and when the window closes.
 - Clicking "Click here to update" no longer runs another update check after the installer has been launched and the app is closing.
+- The main menu no longer freezes at startup while checking for updates on a slow or offline network. The check now runs in the background.

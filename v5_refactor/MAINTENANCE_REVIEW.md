@@ -4,7 +4,6 @@
 
 | Severity | Area | Issue |
 |---|---|---|
-| Medium | Startup | Update check blocks the UI |
 
 ---
 
@@ -15,11 +14,6 @@
 ### Camera (`Apps/Camera/CameraViewer.cs`)
 
 ### App shell / update
-
-**Update check blocks the UI** (Medium)
-- Where: `MainMenu.cs:183`, `Settings.cs:52-56`.
-- Problem: `WebClient.DownloadString` runs synchronously in `MainMenu_Load`. On tool PCs with flaky DNS, the main menu can freeze until the request times out (default 100 s).
-- Fix: Run the check on a background task and update the button with `BeginInvoke`. It looks identical to the user.
 
 ---
 
