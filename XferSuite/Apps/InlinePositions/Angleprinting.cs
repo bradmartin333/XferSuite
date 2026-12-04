@@ -200,36 +200,26 @@ namespace XferSuite.Apps.InlinePositions
             UpdateStats(loopSet, printData);
         }
 
-        private static readonly string[] StatsHeaders = new string[]
+        private static readonly StatsTable.Column[] StatsColumns = new StatsTable.Column[]
         {
-            "Print", "N", "Mean Angle Error", "3σ Angle Error", "Min Angle Error", "Max Angle Error"
+            new StatsTable.Column("N", "F0", StatsTable.Shading.Sequential),
+            new StatsTable.Column("Mean Angle Error", "F4", StatsTable.Shading.Diverging),
+            new StatsTable.Column("3σ Angle Error", "F4", StatsTable.Shading.Sequential),
+            new StatsTable.Column("Min Angle Error", "F4", StatsTable.Shading.Diverging),
+            new StatsTable.Column("Max Angle Error", "F4", StatsTable.Shading.Diverging),
         };
 
-        /// <summary>Summarises the plotted (passing) positions of the selected prints, all together and per print</summary>
+        /// <summary>Summarises the plotted (passing) positions of each selected print</summary>
         private void UpdateStats(List<int> loopSet, Metro.Position[][] printData)
         {
-            List<string[]> rows = new List<string[]>();
-            List<Metro.Position> all = new List<Metro.Position>();
+            List<KeyValuePair<string, double[]>> rows = new List<KeyValuePair<string, double[]>>();
             foreach (int idx in loopSet)
             {
-                all.AddRange(printData[idx]);
-                rows.Add(StatsRow(PrintList.Items[idx].ToString(), Placement.summarizeAngle(printData[idx])));
+                Placement.AngleSummary s = Placement.summarizeAngle(printData[idx]);
+                rows.Add(new KeyValuePair<string, double[]>(PrintList.Items[idx].ToString(),
+                    new double[] { s.Count, s.Mean, s.ThreeSig, s.Min, s.Max }));
             }
-            rows.Insert(0, StatsRow("All Selected", Placement.summarizeAngle(all.ToArray())));
-            StatsTable.Fill(statsGrid, StatsHeaders, rows);
-        }
-
-        private static string[] StatsRow(string name, Placement.AngleSummary s)
-        {
-            return new string[]
-            {
-                name,
-                s.Count.ToString(),
-                StatsTable.Format(s.Mean, "F4"),
-                StatsTable.Format(s.ThreeSig, "F4"),
-                StatsTable.Format(s.Min, "F4"),
-                StatsTable.Format(s.Max, "F4"),
-            };
+            StatsTable.Fill(statsGrid, StatsColumns, rows);
         }
 
         private void BtnCopyStats_Click(object sender, EventArgs e)

@@ -293,35 +293,24 @@ namespace XferSuite.Apps.InlinePositions
             UpdateStats(loopSet, plotDataByPrint);
         }
 
-        private static readonly string[] StatsHeaders = new string[]
+        private static readonly StatsTable.Column[] StatsColumns = new StatsTable.Column[]
         {
-            "Print", "Rotation (µrad)", "Scale (ppm)", "Major Axis (°)"
+            new StatsTable.Column("Rotation (µrad)", "F1", StatsTable.Shading.Diverging),
+            new StatsTable.Column("Scale (ppm)", "F1", StatsTable.Shading.Diverging),
+            new StatsTable.Column("Major Axis (°)", "F1", StatsTable.Shading.Axis),
         };
 
-        /// <summary>Summarises the plotted (passing) positions of the selected prints, all together and per print</summary>
+        /// <summary>Summarises the plotted (passing) positions of each selected print</summary>
         private void UpdateStats(List<int> loopSet, IDictionary<string, Metro.Position[]> plotDataByPrint)
         {
-            List<string[]> rows = new List<string[]>();
-            List<Metro.Position> all = new List<Metro.Position>();
+            List<KeyValuePair<string, double[]>> rows = new List<KeyValuePair<string, double[]>>();
             foreach (int idx in loopSet)
             {
-                Metro.Position[] printData = Metro.printFrom(plotDataByPrint, _prints[idx]);
-                all.AddRange(printData);
-                rows.Add(StatsRow(PrintList.Items[idx].ToString(), Placement.summarize(printData)));
+                Placement.Summary s = Placement.summarize(Metro.printFrom(plotDataByPrint, _prints[idx]));
+                rows.Add(new KeyValuePair<string, double[]>(PrintList.Items[idx].ToString(),
+                    new double[] { s.Rotation, s.Scale, s.MajorAxisAngle }));
             }
-            rows.Insert(0, StatsRow("All Selected", Placement.summarize(all.ToArray())));
-            StatsTable.Fill(statsGrid, StatsHeaders, rows);
-        }
-
-        private static string[] StatsRow(string name, Placement.Summary s)
-        {
-            return new string[]
-            {
-                name,
-                StatsTable.Format(s.Rotation, "F1"),
-                StatsTable.Format(s.Scale, "F1"),
-                StatsTable.Format(s.MajorAxisAngle, "F1"),
-            };
+            StatsTable.Fill(statsGrid, StatsColumns, rows);
         }
 
         private void BtnCopyStats_Click(object sender, EventArgs e)
