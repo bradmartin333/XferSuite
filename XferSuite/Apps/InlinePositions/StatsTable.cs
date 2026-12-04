@@ -19,7 +19,7 @@ namespace XferSuite.Apps.InlinePositions
             return double.IsNaN(value) || double.IsInfinity(value) ? "-" : value.ToString(format, CultureInfo.CurrentCulture);
         }
 
-        /// <summary>Replaces the grid's columns and rows. Column widths fit their contents.</summary>
+        /// <summary>Replaces the grid's columns and rows. Columns share the grid width.</summary>
         public static void Fill(DataGridView grid, string[] headers, IEnumerable<string[]> rows)
         {
             grid.SuspendLayout();
@@ -38,6 +38,18 @@ namespace XferSuite.Apps.InlinePositions
                 grid.Rows.Add(row);
             grid.ClearSelection();
             grid.ResumeLayout();
+        }
+
+        /// <summary>Stops the grid highlighting its first cell when the window first opens</summary>
+        public static void ClearSelectionOnShow(DataGridView grid)
+        {
+            void handler(object sender, EventArgs e)
+            {
+                if (!grid.Visible) return;
+                grid.VisibleChanged -= handler;
+                grid.BeginInvoke(new Action(grid.ClearSelection));
+            }
+            grid.VisibleChanged += handler;
         }
 
         /// <summary>Copies the context lines and the whole grid to the clipboard as tab-separated text</summary>

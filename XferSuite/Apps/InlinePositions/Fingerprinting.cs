@@ -122,6 +122,7 @@ namespace XferSuite.Apps.InlinePositions
         {
             InitializeComponent();
             ResizeEnd += Fingerprinting_ResizeEnd;
+            StatsTable.ClearSelectionOnShow(statsGrid);
 
             _raw = data;
             Tuple<Metro.Position[], Metro.Position[]> _splitData = Metro.missingData(_raw);
@@ -289,21 +290,16 @@ namespace XferSuite.Apps.InlinePositions
             vectorPlot.Axes.Add(myYaxis);
             plot.Model = vectorPlot;
 
-            UpdateStats(loopSet, plotDataByPrint, xErrorMedian, yErrorMedian);
+            UpdateStats(loopSet, plotDataByPrint);
         }
 
         private static readonly string[] StatsHeaders = new string[]
         {
-            "Print", "N", "Mean X (µm)", "Mean Y (µm)", "3σ X (µm)", "3σ Y (µm)",
-            "Rotation (µrad)", "Scale (ppm)", "Residual 3σ X (µm)", "Residual 3σ Y (µm)",
-            "Major 3σ (µm)", "Minor 3σ (µm)", "Major Axis (°)"
+            "Print", "Rotation (µrad)", "Scale (ppm)", "Major Axis (°)"
         };
 
-        /// <summary>
-        /// Summarises the plotted (passing) positions of the selected prints, all together and per print.
-        /// Means are of the raw error, whether or not the median is removed from the plot.
-        /// </summary>
-        private void UpdateStats(List<int> loopSet, IDictionary<string, Metro.Position[]> plotDataByPrint, double xErrorMedian, double yErrorMedian)
+        /// <summary>Summarises the plotted (passing) positions of the selected prints, all together and per print</summary>
+        private void UpdateStats(List<int> loopSet, IDictionary<string, Metro.Position[]> plotDataByPrint)
         {
             List<string[]> rows = new List<string[]>();
             List<Metro.Position> all = new List<Metro.Position>();
@@ -315,13 +311,6 @@ namespace XferSuite.Apps.InlinePositions
             }
             rows.Insert(0, StatsRow("All Selected", Placement.summarize(all.ToArray())));
             StatsTable.Fill(statsGrid, StatsHeaders, rows);
-
-            string median = RemoveMedianError
-                ? string.Format("Median removed{0}X {1} µm{0}Y {2} µm", Environment.NewLine,
-                    StatsTable.Format(xErrorMedian * 1e3, "F3"), StatsTable.Format(yErrorMedian * 1e3, "F3"))
-                : "Median not removed";
-            lblScale.Text = string.Format("Vector scale{0}1 µm = {1:0.###} mm{0}{0}{2}{0}{0}Stats use devices{0}within thresholds",
-                Environment.NewLine, VectorMagnitude / 1e3, median);
         }
 
         private static string[] StatsRow(string name, Placement.Summary s)
@@ -329,17 +318,8 @@ namespace XferSuite.Apps.InlinePositions
             return new string[]
             {
                 name,
-                s.Count.ToString(),
-                StatsTable.Format(s.MeanX, "F3"),
-                StatsTable.Format(s.MeanY, "F3"),
-                StatsTable.Format(s.ThreeSigX, "F3"),
-                StatsTable.Format(s.ThreeSigY, "F3"),
                 StatsTable.Format(s.Rotation, "F1"),
                 StatsTable.Format(s.Scale, "F1"),
-                StatsTable.Format(s.ResidualThreeSigX, "F3"),
-                StatsTable.Format(s.ResidualThreeSigY, "F3"),
-                StatsTable.Format(s.MajorThreeSig, "F3"),
-                StatsTable.Format(s.MinorThreeSig, "F3"),
                 StatsTable.Format(s.MajorAxisAngle, "F1"),
             };
         }
@@ -351,7 +331,6 @@ namespace XferSuite.Apps.InlinePositions
                 "File\t" + Text,
                 "Threshold X (µm)\t" + ThresholdX,
                 "Threshold Y (µm)\t" + ThresholdY,
-                "Median Removed From Plot\t" + RemoveMedianError,
             });
         }
 

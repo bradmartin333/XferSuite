@@ -35,7 +35,6 @@ namespace XferSuite.Apps.InlinePositions
             this.plot = new OxyPlot.WindowsForms.PlotView();
             this.btnSavePlot = new System.Windows.Forms.Button();
             this.btnCopyStats = new System.Windows.Forms.Button();
-            this.lblScale = new System.Windows.Forms.Label();
             this.statsGrid = new System.Windows.Forms.DataGridView();
             this.tableLayoutPanel.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.statsGrid)).BeginInit();
@@ -50,8 +49,7 @@ namespace XferSuite.Apps.InlinePositions
             this.tableLayoutPanel.Controls.Add(this.plot, 1, 0);
             this.tableLayoutPanel.Controls.Add(this.btnSavePlot, 0, 1);
             this.tableLayoutPanel.Controls.Add(this.btnCopyStats, 0, 2);
-            this.tableLayoutPanel.Controls.Add(this.lblScale, 0, 3);
-            this.tableLayoutPanel.Controls.Add(this.statsGrid, 1, 3);
+            this.tableLayoutPanel.Controls.Add(this.statsGrid, 0, 3);
             this.tableLayoutPanel.Dock = System.Windows.Forms.DockStyle.Fill;
             this.tableLayoutPanel.Location = new System.Drawing.Point(0, 0);
             this.tableLayoutPanel.Name = "tableLayoutPanel";
@@ -115,30 +113,22 @@ namespace XferSuite.Apps.InlinePositions
             this.btnCopyStats.UseVisualStyleBackColor = true;
             this.btnCopyStats.Click += new System.EventHandler(this.BtnCopyStats_Click);
             //
-            // lblScale
-            //
-            this.lblScale.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.lblScale.Location = new System.Drawing.Point(3, 450);
-            this.lblScale.Name = "lblScale";
-            this.lblScale.Size = new System.Drawing.Size(119, 150);
-            this.lblScale.TabIndex = 4;
-            this.lblScale.TextAlign = System.Drawing.ContentAlignment.TopLeft;
-            //
             // statsGrid
             //
             this.statsGrid.AllowUserToAddRows = false;
             this.statsGrid.AllowUserToDeleteRows = false;
             this.statsGrid.AllowUserToResizeRows = false;
-            this.statsGrid.AutoSizeColumnsMode = System.Windows.Forms.DataGridViewAutoSizeColumnsMode.AllCells;
+            this.statsGrid.AutoSizeColumnsMode = System.Windows.Forms.DataGridViewAutoSizeColumnsMode.Fill;
             this.statsGrid.BackgroundColor = System.Drawing.SystemColors.Window;
             this.statsGrid.ClipboardCopyMode = System.Windows.Forms.DataGridViewClipboardCopyMode.EnableAlwaysIncludeHeaderText;
             this.statsGrid.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
             this.statsGrid.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.statsGrid.Location = new System.Drawing.Point(128, 453);
+            this.statsGrid.Location = new System.Drawing.Point(3, 453);
             this.statsGrid.Name = "statsGrid";
             this.statsGrid.ReadOnly = true;
             this.statsGrid.RowHeadersVisible = false;
-            this.statsGrid.Size = new System.Drawing.Size(629, 144);
+            this.tableLayoutPanel.SetColumnSpan(this.statsGrid, 2);
+            this.statsGrid.Size = new System.Drawing.Size(754, 144);
             this.statsGrid.TabIndex = 5;
             // 
             // Angleprinting
@@ -164,7 +154,6 @@ namespace XferSuite.Apps.InlinePositions
         private OxyPlot.WindowsForms.PlotView plot;
         private System.Windows.Forms.Button btnSavePlot;
         private System.Windows.Forms.Button btnCopyStats;
-        private System.Windows.Forms.Label lblScale;
         private System.Windows.Forms.DataGridView statsGrid;
     }
 }

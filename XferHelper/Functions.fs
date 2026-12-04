@@ -285,22 +285,13 @@ module Metro =
 /// Summary metrics for placement error, for comparing tools against a baseline
 module Placement =
     /// <summary>
-    /// Placement error summary. Errors are in µm, rotation in µrad and scale in ppm.
-    /// Rotation is counter-clockwise positive in stage coordinates.
-    /// Values that can't be computed (too few positions) are NaN.
+    /// Placement error summary: best-fit rotation in µrad (counter-clockwise positive in stage
+    /// coordinates), best-fit scale in ppm, and the direction of the error spread's major axis
+    /// in degrees. Values that can't be computed (too few positions) are NaN.
     /// </summary>
     type Summary =
-        { Count: int
-          MeanX: float
-          MeanY: float
-          ThreeSigX: float
-          ThreeSigY: float
-          Rotation: float
+        { Rotation: float
           Scale: float
-          ResidualThreeSigX: float
-          ResidualThreeSigY: float
-          MajorThreeSig: float
-          MinorThreeSig: float
           MajorAxisAngle: float }
 
     /// <summary>Angle error summary, in the same units as the file's Angle_error column</summary>
@@ -316,23 +307,14 @@ module Placement =
 
     /// <summary>
     /// Fits translation, rotation and scale to the placement errors by least squares,
-    /// and summarises the spread before and after removing that fit.
+    /// and finds the direction of the error spread's major axis
     /// </summary>
     let summarize (data: Metro.Position []) : Summary =
         let n = data.Length
 
-        if n = 0 then
-            { Count = 0
-              MeanX = nan
-              MeanY = nan
-              ThreeSigX = nan
-              ThreeSigY = nan
-              Rotation = nan
+        if n < 2 then
+            { Rotation = nan
               Scale = nan
-              ResidualThreeSigX = nan
-              ResidualThreeSigY = nan
-              MajorThreeSig = nan
-              MinorThreeSig = nan
               MajorAxisAngle = nan }
         else
             // Errors in µm, positions in mm
@@ -351,10 +333,8 @@ module Placement =
             let spread = Array.fold2 (fun acc x y -> acc + x * x + y * y) 0.0 px py
 
             // Linearised similarity fit: d = s * p + theta * (-py, px). Both come out in µm/mm.
-            let fits = n >= 2 && spread > 1e-12
-
             let s, theta =
-                if fits then
+                if spread > 1e-12 then
                     let mutable sNum = 0.0
                     let mutable tNum = 0.0
 
@@ -366,40 +346,15 @@ module Placement =
                 else
                     nan, nan
 
-            let rx, ry =
-                if fits then
-                    Array.init n (fun i -> dx.[i] - (s * px.[i] - theta * py.[i])),
-                    Array.init n (fun i -> dy.[i] - (s * py.[i] + theta * px.[i]))
-                else
-                    dx, dy
+            // Major axis of the error spread, from the 2x2 covariance matrix
+            let a = Statistics.Variance ex
+            let c = Statistics.Variance ey
+            let b = Statistics.Covariance(ex, ey)
 
-            // Principal axes of the error spread, from the 2x2 covariance matrix
-            let major, minor, angle =
-                if n < 2 then
-                    nan, nan, nan
-                else
-                    let a = Statistics.Variance ex
-                    let c = Statistics.Variance ey
-                    let b = Statistics.Covariance(ex, ey)
-                    let half = (a + c) / 2.0
-                    let root = Math.Sqrt(((a - c) / 2.0) ** 2.0 + b * b)
-                    3.0 * Math.Sqrt(half + root),
-                    3.0 * Math.Sqrt(Math.Max(0.0, half - root)),
-                    0.5 * Math.Atan2(2.0 * b, a - c) * 180.0 / Math.PI
-
-            { Count = n
-              MeanX = meanX
-              MeanY = meanY
-              ThreeSigX = threeSig ex
-              ThreeSigY = threeSig ey
-              // µm/mm is 1e-3, so x1000 gives µrad and ppm
-              Rotation = theta * 1e3
+            // µm/mm is 1e-3, so x1000 gives µrad and ppm
+            { Rotation = theta * 1e3
               Scale = s * 1e3
-              ResidualThreeSigX = threeSig rx
-              ResidualThreeSigY = threeSig ry
-              MajorThreeSig = major
-              MinorThreeSig = minor
-              MajorAxisAngle = angle }
+              MajorAxisAngle = 0.5 * Math.Atan2(2.0 * b, a - c) * 180.0 / Math.PI }
 
     /// <summary>Summarises the angle error of a set of positions</summary>
     let summarizeAngle (data: Metro.Position []) : AngleSummary =

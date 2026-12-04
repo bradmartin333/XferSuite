@@ -72,6 +72,7 @@ namespace XferSuite.Apps.InlinePositions
         {
             InitializeComponent();
             ResizeEnd += Angleprinting_ResizeEnd;
+            StatsTable.ClearSelectionOnShow(statsGrid);
 
             _Raw = data;
             Tuple<Metro.Position[], Metro.Position[]> _splitData = Metro.missingData(_Raw);
@@ -216,9 +217,6 @@ namespace XferSuite.Apps.InlinePositions
             }
             rows.Insert(0, StatsRow("All Selected", Placement.summarizeAngle(all.ToArray())));
             StatsTable.Fill(statsGrid, StatsHeaders, rows);
-
-            lblScale.Text = string.Format("Marker scale{0}Radius = {1:0.###} x{0}|angle error| px{0}{0}Blue: positive{0}Red: negative{0}{0}Stats use devices{0}within thresholds",
-                Environment.NewLine, PointMagnitude);
         }
 
         private static string[] StatsRow(string name, Placement.AngleSummary s)
