@@ -14,7 +14,7 @@ namespace XferSuite.Apps.InlinePositions
 {
     public partial class Fingerprinting : Form
     {
-        private float _VectorMagnitude = 200F;
+        private float _VectorMagnitude = 1500F;
         [
             Category("User Parameters"),
             Description("Value to multiply position error by")
@@ -117,6 +117,7 @@ namespace XferSuite.Apps.InlinePositions
                 MakePlot();
             }
         }
+
 
         public Fingerprinting(Metro.Position[] data)
         {
@@ -254,13 +255,13 @@ namespace XferSuite.Apps.InlinePositions
                 Title = "Y Position (mm)"
             };
 
-            var xPositions = Metro.xPos(_data);
-            var yPositions = Metro.yPos(_data);
-                // Fall back to a default range when every position is missing or filtered out
-                var xMin = xPositions.Length > 0 ? xPositions.Min() - 1 : -1;
-                var xMax = xPositions.Length > 0 ? xPositions.Max() + 1 : 1;
-                var yMin = yPositions.Length > 0 ? yPositions.Min() - 1 : -1;
-                var yMax = yPositions.Length > 0 ? yPositions.Max() + 1 : 1;
+            // Fit the view to the prints being shown, including the tips of their vectors
+            Metro.Position[] shown = loopSet.SelectMany(idx => Metro.printFrom(plotDataByPrint, _prints[idx])).ToArray();
+            double[] xPositions = shown.Select(p => p.X)
+                .Concat(shown.Select(p => p.X + (p.XE - xErrorMedian) * VectorMagnitude)).ToArray();
+            double[] yPositions = shown.Select(p => p.Y)
+                .Concat(shown.Select(p => p.Y + (p.YE - yErrorMedian) * VectorMagnitude)).ToArray();
+            FitRange(xPositions, yPositions, out double xMin, out double xMax, out double yMin, out double yMax);
 
                 double plotAspectRatio = (double)plot.Width / plot.Height;
                 double dataAspectRatio = (xMax - xMin) / (yMax - yMin);
@@ -288,6 +289,83 @@ namespace XferSuite.Apps.InlinePositions
             vectorPlot.Axes.Add(myXaxis);
             vectorPlot.Axes.Add(myYaxis);
             plot.Model = vectorPlot;
+
+            UpdateStats(plotDataByPrint);
+        }
+
+        /// <summary>
+        /// The smallest range around the given positions, with a small margin. Falls back to
+        /// a default range when nothing is shown, such as when every position is filtered out.
+        /// </summary>
+        private static void FitRange(double[] x, double[] y, out double xMin, out double xMax, out double yMin, out double yMax)
+        {
+            if (x.Length == 0 || y.Length == 0)
+            {
+                xMin = yMin = -1;
+                xMax = yMax = 1;
+                return;
+            }
+            xMin = x.Min(); xMax = x.Max();
+            yMin = y.Min(); yMax = y.Max();
+            double margin = Math.Max(0.1, 0.03 * Math.Max(xMax - xMin, yMax - yMin));
+            xMin -= margin; xMax += margin;
+            yMin -= margin; yMax += margin;
+        }
+
+        private Placement.Summary[] _Summaries;
+        private double _MaxRotation;
+
+        /// <summary>Summarises the plotted (passing) positions of every print for the print list</summary>
+        private void UpdateStats(IDictionary<string, Metro.Position[]> plotDataByPrint)
+        {
+            _Summaries = _prints.Select(p => Placement.summarize(Metro.printFrom(plotDataByPrint, p))).ToArray();
+            _MaxRotation = StatsTable.MaxAbs(_Summaries.Select(s => s.Rotation));
+            PrintList.Invalidate();
+        }
+
+        /// <summary>Draws each print with a picture of its rotation, and the value</summary>
+        private void PrintList_DrawItem(object sender, DrawItemEventArgs e)
+        {
+            if (e.Index < 0) return;
+            e.DrawBackground();
+            bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+            Rectangle glyph = new Rectangle(e.Bounds.X + 2, e.Bounds.Y + 2, e.Bounds.Height - 4, e.Bounds.Height - 4);
+            string label = PrintList.Items[e.Index].ToString();
+
+            if (_Summaries != null && e.Index < _Summaries.Length)
+            {
+                Placement.Summary s = _Summaries[e.Index];
+                Point text = new Point(glyph.Right + 4, e.Bounds.Y + (e.Bounds.Height - 2 * e.Font.Height) / 2);
+                PrintGlyph.Draw(e.Graphics, glyph, s.Rotation, _MaxRotation, e.ForeColor, selected);
+                PrintGlyph.DrawLines(e.Graphics, e.Font, e.ForeColor, text, label,
+                    StatsTable.Format(s.Rotation, "F1") + " µrad");
+            }
+            else
+            {
+                Point text = new Point(glyph.Right + 4, e.Bounds.Y + (e.Bounds.Height - e.Font.Height) / 2);
+                PrintGlyph.DrawLines(e.Graphics, e.Font, e.ForeColor, text, label);
+            }
+            e.DrawFocusRectangle();
+        }
+
+        private void BtnCopyStats_Click(object sender, EventArgs e)
+        {
+            if (_Summaries == null) return;
+            StatsTable.CopyToClipboard(
+                new string[]
+                {
+                    "File\t" + Text,
+                    "Threshold X (µm)\t" + ThresholdX,
+                    "Threshold Y (µm)\t" + ThresholdY,
+                },
+                new string[] { "Print", "Region (RR, RC, R, C)", "Rotation (µrad)", "Major Axis (°)" },
+                _Summaries.Select((s, i) => new string[]
+                {
+                    (i + 1).ToString(),
+                    _prints[i],
+                    StatsTable.Format(s.Rotation, "F1"),
+                    StatsTable.Format(s.MajorAxisAngle, "F1"),
+                }));
         }
 
         private LineSeries PlotVector(Metro.Position vector, double[] colorRangeVals, double colorVal, double xErrorMedian, double yErrorMedian, int idx)

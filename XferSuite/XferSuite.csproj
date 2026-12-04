@@ -288,6 +288,8 @@
     <Compile Include="Apps\InlinePositions\MetroGraphs.Designer.cs">
       <DependentUpon>MetroGraphs.cs</DependentUpon>
     </Compile>
+    <Compile Include="Apps\InlinePositions\PrintGlyph.cs" />
+    <Compile Include="Apps\InlinePositions\StatsTable.cs" />
     <Compile Include="Utility\PaletteHost.cs" />
     <Compile Include="Utility\PlexiGlass.cs">
       <SubType>Form</SubType>

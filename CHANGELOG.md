@@ -6,9 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Each print in the Fingerprint print list now shows its best-fit rotation (µrad) of the placement error, with a small picture.
+- A "Copy Stats" button in the Fingerprint window copies every print's stats, with its region, the file name and thresholds.
+
 ### Changed
 
 - `RemoveMedianError` now defaults to `True` for Fingerprint plots.
+- `VectorMagnitude` now defaults to 1500 for Fingerprint plots, up from 200.
+- Fingerprint plots now zoom to fit the prints being shown, including the tips of the vectors, so selecting prints in the print list frames just those prints.
 - Resolve all VisualStudio warnings in the codebase.
 - Internal cleanup with no visible change: the Main Menu, Settings and Camera windows now call the base `OnFormClosing` handler, and opening a tool no longer creates an unused throwaway window.
 - The update check now reads the latest published GitHub release instead of scraping the tag list, so a change in GitHub's response layout can't break it.
