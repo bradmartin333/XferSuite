@@ -393,7 +393,7 @@ namespace XferSuite.Apps.InlinePositions
                 }
                 if (saveFileDialog.ShowDialog() == DialogResult.OK)
                 {
-                    var pngExporter = new PngExporter { Width = plot.Width, Height = plot.Width };
+                    var pngExporter = new PngExporter { Width = plot.Width, Height = plot.Height };
                     Bitmap fg = pngExporter.ExportToBitmap(plot.Model);
                     Bitmap bg = new Bitmap(fg.Width, fg.Height);
                     using (Graphics g = Graphics.FromImage(bg))

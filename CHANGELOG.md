@@ -10,3 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `RemoveMedianError` now defaults to `True` for Fingerprint plots.
 - Resolve all VisualStudio warnings in the codebase.
+
+### Fixed
+
+- Fingerprint and Angleprint PNG exports now match the plot window's size instead of always being square, so the exported map keeps the same X:Y scale as on screen.
