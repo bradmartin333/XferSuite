@@ -1,6 +1,6 @@
 # XferSuite v5.0: Settings Persistence Plan
 
-This plan is for later work, separate from the maintenance review. It covers:
+This plan is for later work. It covers:
 - making every "User Parameters" value persist between sessions;
 - carrying existing v4.x settings over on upgrade, with no visible change to users;
 - the unit tests that prove the upgrade works before it ships.
@@ -23,7 +23,7 @@ Related release notes:
 
 **Goal:** In v5.0, every "User Parameters" value persists between sessions. Values that v4.x users already have must carry over on upgrade, and nobody should see a reset.
 
-> **Correction to the earlier maintenance review:** It said settings survive upgrades because `AssemblyVersion` is pinned at `1.0.0.0`. That is true only for the version part of the storage path. It ignored the two problems below, which together explain why settings appear not to persist.
+> **Correction to an earlier review:** It said settings survive upgrades because `AssemblyVersion` is pinned at `1.0.0.0`. That is true only for the version part of the storage path. It ignored the two problems below, which together explain why settings appear not to persist.
 
 ### What happens today
 

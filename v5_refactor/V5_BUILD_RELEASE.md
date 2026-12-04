@@ -1,6 +1,6 @@
 # XferSuite v5.0: Build, CI & Release
 
-Developer-facing work: CI, the installer, versioning and project housekeeping. None of it changes what users see, so it's kept apart from the maintenance review.
+Developer-facing work: CI, the installer, versioning and project housekeeping. None of it changes what users see.
 
 ## Findings
 

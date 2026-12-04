@@ -1,6 +1,6 @@
 # What tools should remain in v5.0
 
-This file holds the findings for **XYZ Plotter**, **SEYR**, and **Advanced Tools**. They are set aside until we decide whether each tool stays in v5.0. The rest of the review is in [`MAINTENANCE_REVIEW.md`](MAINTENANCE_REVIEW.md).
+This file holds the findings for **XYZ Plotter**, **SEYR**, and **Advanced Tools**. They are set aside until we decide whether each tool stays in v5.0.
 
 Dropping a tool is a breaking change for whoever uses it, so v5.0 (a major version) is the right release for it. One option for a dropped tool is "frozen": it stays available in the v4.11 installer and gets no further fixes.
 
