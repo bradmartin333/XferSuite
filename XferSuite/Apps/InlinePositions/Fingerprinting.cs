@@ -289,37 +289,66 @@ namespace XferSuite.Apps.InlinePositions
             vectorPlot.Axes.Add(myYaxis);
             plot.Model = vectorPlot;
 
-            UpdateStats(loopSet, plotDataByPrint);
+            UpdateStats(plotDataByPrint);
         }
 
-        private static readonly StatsTable.Column[] StatsColumns = new StatsTable.Column[]
-        {
-            new StatsTable.Column("Rotation (µrad)", "F1", StatsTable.Shading.Diverging),
-            new StatsTable.Column("Scale (ppm)", "F1", StatsTable.Shading.Diverging),
-            new StatsTable.Column("Major Axis", "F1", StatsTable.Shading.Compass),
-        };
+        private Placement.Summary[] _Summaries;
+        private double _MaxRotation;
+        private double _MaxScale;
 
-        /// <summary>Summarises the plotted (passing) positions of each selected print</summary>
-        private void UpdateStats(List<int> loopSet, IDictionary<string, Metro.Position[]> plotDataByPrint)
+        /// <summary>Summarises the plotted (passing) positions of every print for the print list</summary>
+        private void UpdateStats(IDictionary<string, Metro.Position[]> plotDataByPrint)
         {
-            List<KeyValuePair<string, double[]>> rows = new List<KeyValuePair<string, double[]>>();
-            foreach (int idx in loopSet)
+            _Summaries = _prints.Select(p => Placement.summarize(Metro.printFrom(plotDataByPrint, p))).ToArray();
+            _MaxRotation = StatsTable.MaxAbs(_Summaries.Select(s => s.Rotation));
+            _MaxScale = StatsTable.MaxAbs(_Summaries.Select(s => s.Scale));
+            PrintList.Invalidate();
+        }
+
+        /// <summary>Draws each print with a picture of its rotation, scale and major axis, and the values</summary>
+        private void PrintList_DrawItem(object sender, DrawItemEventArgs e)
+        {
+            if (e.Index < 0) return;
+            e.DrawBackground();
+            bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+            Rectangle glyph = new Rectangle(e.Bounds.X + 2, e.Bounds.Y + 2, e.Bounds.Height - 4, e.Bounds.Height - 4);
+            Point text = new Point(glyph.Right + 4, e.Bounds.Y + (e.Bounds.Height - 3 * e.Font.Height) / 2);
+            string label = PrintList.Items[e.Index].ToString();
+
+            if (_Summaries != null && e.Index < _Summaries.Length)
             {
-                Placement.Summary s = Placement.summarize(Metro.printFrom(plotDataByPrint, _prints[idx]));
-                rows.Add(new KeyValuePair<string, double[]>((idx + 1).ToString(),
-                    new double[] { s.Rotation, s.Scale, s.MajorAxisAngle }));
+                Placement.Summary s = _Summaries[e.Index];
+                PrintGlyph.Draw(e.Graphics, glyph, s, _MaxRotation, _MaxScale, e.ForeColor, selected);
+                PrintGlyph.DrawLines(e.Graphics, e.Font, e.ForeColor, text, label,
+                    "Rotation " + StatsTable.Format(s.Rotation, "F1") + " µrad",
+                    "Scale " + StatsTable.Format(s.Scale, "F1") + " ppm   Axis " + StatsTable.Format(s.MajorAxisAngle, "F1") + "°");
             }
-            statsView.Fill(StatsColumns, rows);
+            else
+            {
+                PrintGlyph.DrawLines(e.Graphics, e.Font, e.ForeColor, text, label);
+            }
+            e.DrawFocusRectangle();
         }
 
         private void BtnCopyStats_Click(object sender, EventArgs e)
         {
-            statsView.CopyToClipboard(new string[]
-            {
-                "File\t" + Text,
-                "Threshold X (µm)\t" + ThresholdX,
-                "Threshold Y (µm)\t" + ThresholdY,
-            });
+            if (_Summaries == null) return;
+            StatsTable.CopyToClipboard(
+                new string[]
+                {
+                    "File\t" + Text,
+                    "Threshold X (µm)\t" + ThresholdX,
+                    "Threshold Y (µm)\t" + ThresholdY,
+                },
+                new string[] { "Print", "Region (RR, RC, R, C)", "Rotation (µrad)", "Scale (ppm)", "Major Axis (°)" },
+                _Summaries.Select((s, i) => new string[]
+                {
+                    (i + 1).ToString(),
+                    _prints[i],
+                    StatsTable.Format(s.Rotation, "F1"),
+                    StatsTable.Format(s.Scale, "F1"),
+                    StatsTable.Format(s.MajorAxisAngle, "F1"),
+                }));
         }
 
         private LineSeries PlotVector(Metro.Position vector, double[] colorRangeVals, double colorVal, double xErrorMedian, double yErrorMedian, int idx)
