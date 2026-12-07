@@ -17,7 +17,18 @@ namespace XferSuite
         {
             InitializeComponent();
             Text = string.Format("XferSuite v{0}.{1}", MajorVersion, MinorVerson);
-            lblVersion.Text = string.Format("Version {0}.{1}", MajorVersion, MinorVerson);
+        }
+
+        /// <summary>The logo's blue and green, for the accent strip under the title bar</summary>
+        private static readonly Color LogoBlue = Color.FromArgb(0, 185, 255);
+        private static readonly Color LogoGreen = Color.FromArgb(39, 255, 0);
+
+        private void AccentBar_Paint(object sender, PaintEventArgs e)
+        {
+            Rectangle bounds = accentBar.ClientRectangle;
+            if (bounds.Width == 0 || bounds.Height == 0) return;
+            using (var brush = new System.Drawing.Drawing2D.LinearGradientBrush(bounds, LogoBlue, LogoGreen, 0F))
+                e.Graphics.FillRectangle(brush, bounds);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -71,7 +82,7 @@ namespace XferSuite
         public void ShowUpdateAvailable(string version)
         {
             btnSettings.Text = $"Update to {version}";
-            btnSettings.BackColor = Color.PaleTurquoise;
+            btnSettings.BackColor = Color.FromArgb(178, 245, 160);
             toolTip.SetToolTip(btnSettings, "A new version is available: open Settings to update");
         }
 
