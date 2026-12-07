@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Opening an Inlinepositions file is faster, because the format check reads only the header instead of the whole file.
 - Inline Positions, Fingerprint and Angleprint redraw faster on files with many prints.
 - CI now runs on pull requests and on pushes to `develop` as well as `master`, builds the whole solution as `Release|x64` (the configuration the installer ships), and uses current versions of the checkout, MSBuild and NuGet actions.
+- The installer script uses paths relative to itself instead of a fixed `F:\source\XferSuite` folder, so it builds from any clone. It picks up the build output with wildcards instead of a hand-written file list, and no longer ships the unused XML doc files.
 
 ### Fixed
 

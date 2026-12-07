@@ -4,7 +4,6 @@ Developer-facing work: CI, the installer, versioning and project housekeeping. N
 
 ## Findings
 
-- **The installer script is machine-specific:** `Setup/XferSuiteSetup.iss` hard-codes `F:\source\XferSuite\...` and lists every DLL by hand. Use a relative `#define SourceDir` and wildcard sources.
 - **The update channel is "whatever setup exe is on `master`"**, with no integrity check. Non-breaking improvement:
   1. Keep the raw `master` path working, since old clients use it.
   2. Also attach the setup to each GitHub Release.
@@ -16,6 +15,5 @@ Developer-facing work: CI, the installer, versioning and project housekeeping. N
 
 ## Suggested order
 
-1. Relative paths and wildcard sources in the installer script.
-2. The release-asset update channel with SHA-256 verification.
-3. Housekeeping: binding redirects, `XferHelper` target framework, the empty `Script.fsx`.
+1. The release-asset update channel with SHA-256 verification.
+2. Housekeeping: binding redirects, `XferHelper` target framework, the empty `Script.fsx`.
