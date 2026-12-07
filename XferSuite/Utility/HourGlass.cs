@@ -14,11 +14,11 @@ namespace XferSuite.Utility
             if (UsePlexiglass)
             {
                 MainMenu mainMenu = Application.OpenForms.OfType<MainMenu>().First();
-                TableLayoutPanel tableLayoutPanel = mainMenu.tableLayoutPanel;
+                System.Drawing.Rectangle menuArea = mainMenu.RectangleToScreen(mainMenu.ClientRectangle);
                 PlexiGlass plexiglass = new PlexiGlass()
                 {
-                    Size = tableLayoutPanel.Size,
-                    Location = tableLayoutPanel.PointToScreen(tableLayoutPanel.Location),
+                    Size = menuArea.Size,
+                    Location = menuArea.Location,
                     Opacity = 0.85
                 };
                 plexiglass.Show();

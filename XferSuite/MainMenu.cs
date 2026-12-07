@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
@@ -16,11 +17,7 @@ namespace XferSuite
         {
             InitializeComponent();
             Text = string.Format("XferSuite v{0}.{1}", MajorVersion, MinorVerson);
-            foreach (Button b in tableLayoutPanel.Controls.OfType<Button>())
-            {
-                ToolTip tip = new ToolTip { InitialDelay = 0 };
-                tip.SetToolTip(b, b.AccessibleName);
-            }
+            lblVersion.Text = string.Format("Version {0}.{1}", MajorVersion, MinorVerson);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -30,69 +27,26 @@ namespace XferSuite
             base.OnFormClosing(e);
         }
 
-        private void Btn_Click(object sender, EventArgs e)
+        private void BtnInlinePositions_Click(object sender, EventArgs e)
         {
-            Button btn = (Button)sender;
-            int idx = int.Parse(btn.Tag.ToString());
-            string path = GetPath(idx);
+            string path = OpenFile("Open an Inlinepositions File", "txt file (*.txt)|*.txt");
             if (path == null) return;
-            CreateForm(idx, path);
-        }
-
-        private string GetPath(int idx)
-        {
-            string path = string.Empty;
-            switch (idx)
-            {
-                case 0:
-                    path = OpenFile("Open an Inlinepositions File", "txt file (*.txt)|*.txt");
-                    break;
-                case 1:
-                    path = OpenFile("Open a HeightSensorLog File", "txt file (*.txt)|*.txt");
-                    break;
-                case 2:
-                    path = OpenFile("Open a SEYRUP file", "SEYRUP file (*.seyrup)|*.seyrup");
-                    break;
-                default:
-                    break;
-            }
-            return path;
-        }
-
-        private void CreateForm(int idx, string path)
-        {
             Form form;
-            switch (idx)
+            using (new Utility.HourGlass())
             {
-                case 0:
-                    using (new Utility.HourGlass())
-                    {
-                        if (!VerifyPath(path, idx)) return;
-                        form = new Apps.InlinePositions.MetroGraphs(path) { Text = new FileInfo(path).Name };
-                    }
-                    break;
-                case 1:
-                    using (new Utility.HourGlass())
-                    {
-                        if (!VerifyPath(path, idx)) return;
-                        form = new Apps.XYZplotter.Plotter(path);
-                    }
-                    break;
-                case 2:
-                    using (new Utility.HourGlass())
-                    {
-                        form = new Apps.SEYR.ParseSEYR(path);
-                    }
-                    break;
-                case 3:
-                    form = new Apps.Camera.CameraViewer();
-                    break;
-                case 4:
-                    form = new AdvancedTools.SelectTool();
-                    break;
-                default:
-                    return;
+                if (!VerifyInlinePositions(path)) return;
+                form = new Apps.InlinePositions.MetroGraphs(path) { Text = new FileInfo(path).Name };
             }
+            ShowTool(form);
+        }
+
+        private void BtnCameraViewer_Click(object sender, EventArgs e)
+        {
+            ShowTool(new Apps.Camera.CameraViewer());
+        }
+
+        private static void ShowTool(Form form)
+        {
             form.Activated += Form_Activated;
             form.Show();
             Settings.PropertyGrid.SelectedObject = form;
@@ -110,6 +64,17 @@ namespace XferSuite
             Settings.BringToFront();
         }
 
+        /// <summary>
+        /// Turns the Settings button into an update prompt, so a new release is noticed
+        /// without opening the Settings window
+        /// </summary>
+        public void ShowUpdateAvailable(string version)
+        {
+            btnSettings.Text = $"Update to {version}";
+            btnSettings.BackColor = Color.PaleTurquoise;
+            toolTip.SetToolTip(btnSettings, "A new version is available: open Settings to update");
+        }
+
         public static string OpenFile(string title, string filter)
         {
             using (OpenFileDialog openFileDialog = new OpenFileDialog())
@@ -123,49 +88,9 @@ namespace XferSuite
             return null;
         }
 
-        public static string[] OpenFiles(string title, string filter)
+        private static bool VerifyInlinePositions(string path)
         {
-            using (OpenFileDialog openFileDialog = new OpenFileDialog())
-            {
-                openFileDialog.RestoreDirectory = true;
-                openFileDialog.Title = title;
-                openFileDialog.Filter = filter;
-                openFileDialog.Multiselect = true;
-                if (openFileDialog.ShowDialog() == DialogResult.OK)
-                    return openFileDialog.FileNames;
-            }
-            return null;
-        }
-
-        public static string SaveFile(string title, string filter)
-        {
-            using (SaveFileDialog saveFileDialog = new SaveFileDialog())
-            {
-                saveFileDialog.RestoreDirectory = true;
-                saveFileDialog.Title = title;
-                saveFileDialog.Filter = filter;
-                if (saveFileDialog.ShowDialog() == DialogResult.OK)
-                    return saveFileDialog.FileName;
-            }
-            return null;
-        }
-
-        private bool VerifyPath(string path, int idx)
-        {
-            int result = -1;
-            switch (idx)
-            {
-                case 0:
-                    result = Metro.verify(path);
-                    break;
-                case 1:
-                    result = Zed.verify(path);
-                    break;
-                default:
-                    break;
-            }
-            if (result == -1) return false;
-            switch (result)
+            switch (Metro.verify(path))
             {
                 case 0:
                     MessageBox.Show("Insufficient data in file", "XferSuite");

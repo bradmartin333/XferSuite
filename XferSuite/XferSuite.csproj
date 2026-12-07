@@ -77,15 +77,6 @@
     <Reference Include="Accord, Version=3.8.0.0, Culture=neutral, PublicKeyToken=fa1a88e29555ccf7, processorArchitecture=MSIL">
       <HintPath>..\packages\Accord.3.8.0\lib\net462\Accord.dll</HintPath>
     </Reference>
-    <Reference Include="Accord.Math, Version=3.8.0.0, Culture=neutral, PublicKeyToken=fa1a88e29555ccf7, processorArchitecture=MSIL">
-      <HintPath>..\packages\Accord.Math.3.8.0\lib\net462\Accord.Math.dll</HintPath>
-    </Reference>
-    <Reference Include="Accord.Math.Core, Version=3.8.0.0, Culture=neutral, PublicKeyToken=fa1a88e29555ccf7, processorArchitecture=MSIL">
-      <HintPath>..\packages\Accord.Math.3.8.0\lib\net462\Accord.Math.Core.dll</HintPath>
-    </Reference>
-    <Reference Include="Accord.Statistics, Version=3.8.0.0, Culture=neutral, PublicKeyToken=fa1a88e29555ccf7, processorArchitecture=MSIL">
-      <HintPath>..\packages\Accord.Statistics.3.8.0\lib\net462\Accord.Statistics.dll</HintPath>
-    </Reference>
     <Reference Include="Accord.Video, Version=3.8.0.0, Culture=neutral, PublicKeyToken=fa1a88e29555ccf7, processorArchitecture=MSIL">
       <HintPath>..\packages\Accord.Video.3.8.0\lib\net462\Accord.Video.dll</HintPath>
     </Reference>
@@ -95,56 +86,20 @@
     <Reference Include="FSharp.Core, Version=6.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, processorArchitecture=MSIL">
       <HintPath>..\packages\FSharp.Core.6.0.0\lib\netstandard2.0\FSharp.Core.dll</HintPath>
     </Reference>
-    <Reference Include="GridMaker, Version=1.6.9.0, Culture=neutral, processorArchitecture=MSIL">
-      <HintPath>..\packages\GridMaker.1.6.9\lib\net472\GridMaker.dll</HintPath>
-    </Reference>
-    <Reference Include="Microsoft.Office.Interop.Excel, Version=15.0.0.0, Culture=neutral, PublicKeyToken=71e9bce111e9429c, processorArchitecture=MSIL">
-      <HintPath>..\packages\Microsoft.Office.Interop.Excel.15.0.4795.1001\lib\net20\Microsoft.Office.Interop.Excel.dll</HintPath>
-      <EmbedInteropTypes>True</EmbedInteropTypes>
-    </Reference>
-    <Reference Include="ObjectListView, Version=2.9.1.1072, Culture=neutral, PublicKeyToken=b1c5bf581481bcd4, processorArchitecture=MSIL">
-      <HintPath>..\packages\ObjectListView.Official.2.9.1\lib\net20\ObjectListView.dll</HintPath>
-    </Reference>
     <Reference Include="OxyPlot, Version=2.1.0.0, Culture=neutral, PublicKeyToken=638079a8f0bd61e9, processorArchitecture=MSIL">
       <HintPath>..\packages\OxyPlot.Core.2.1.0\lib\net45\OxyPlot.dll</HintPath>
     </Reference>
     <Reference Include="OxyPlot.WindowsForms, Version=2.1.0.0, Culture=neutral, PublicKeyToken=245eacd6b5d2d338, processorArchitecture=MSIL">
       <HintPath>..\packages\OxyPlot.WindowsForms.2.1.0\lib\net45\OxyPlot.WindowsForms.dll</HintPath>
     </Reference>
-    <Reference Include="PresentationFramework" />
-    <Reference Include="ScottPlot, Version=4.1.55.0, Culture=neutral, PublicKeyToken=86698dc10387c39e, processorArchitecture=MSIL">
-      <HintPath>..\packages\ScottPlot.4.1.55\lib\net462\ScottPlot.dll</HintPath>
-    </Reference>
-    <Reference Include="ScottPlot.WinForms, Version=4.1.55.0, Culture=neutral, PublicKeyToken=5df1dfa5321e734b, processorArchitecture=MSIL">
-      <HintPath>..\packages\ScottPlot.WinForms.4.1.55\lib\net472\ScottPlot.WinForms.dll</HintPath>
-    </Reference>
     <Reference Include="System" />
-    <Reference Include="System.ComponentModel.Annotations, Version=4.2.1.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, processorArchitecture=MSIL">
-      <HintPath>..\packages\System.ComponentModel.Annotations.5.0.0\lib\net461\System.ComponentModel.Annotations.dll</HintPath>
-    </Reference>
-    <Reference Include="System.ComponentModel.DataAnnotations" />
     <Reference Include="System.Core" />
-    <Reference Include="System.Drawing.Common, Version=7.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51, processorArchitecture=MSIL">
-      <HintPath>..\packages\System.Drawing.Common.7.0.0\lib\net462\System.Drawing.Common.dll</HintPath>
-    </Reference>
-    <Reference Include="System.IO.Compression" />
-    <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Numerics" />
-    <Reference Include="System.Numerics.Vectors, Version=4.1.4.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, processorArchitecture=MSIL">
-      <HintPath>..\packages\System.Numerics.Vectors.4.5.0\lib\net46\System.Numerics.Vectors.dll</HintPath>
-    </Reference>
-    <Reference Include="System.Runtime.InteropServices.RuntimeInformation, Version=4.0.1.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, processorArchitecture=MSIL">
-      <HintPath>..\packages\System.Runtime.InteropServices.RuntimeInformation.4.3.0\lib\net45\System.Runtime.InteropServices.RuntimeInformation.dll</HintPath>
-      <Private>True</Private>
-      <Private>True</Private>
-    </Reference>
     <Reference Include="System.Runtime.Serialization" />
     <Reference Include="System.ValueTuple, Version=4.0.3.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51, processorArchitecture=MSIL">
       <HintPath>..\packages\System.ValueTuple.4.5.0\lib\net47\System.ValueTuple.dll</HintPath>
     </Reference>
-    <Reference Include="System.Web" />
     <Reference Include="System.Windows.Forms" />
-    <Reference Include="System.Windows.Forms.DataVisualization" />
     <Reference Include="System.Xml.Linq" />
     <Reference Include="System.Data.DataSetExtensions" />
     <Reference Include="Microsoft.CSharp" />
@@ -155,37 +110,6 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="AdvancedTools\DataFilter.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="AdvancedTools\DataFilter.Designer.cs">
-      <DependentUpon>DataFilter.cs</DependentUpon>
-    </Compile>
-    <Compile Include="AdvancedTools\SelectTool.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="AdvancedTools\SelectTool.Designer.cs">
-      <DependentUpon>SelectTool.cs</DependentUpon>
-    </Compile>
-    <Compile Include="AdvancedTools\CalGenerator.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="AdvancedTools\CalGenerator.Designer.cs">
-      <DependentUpon>CalGenerator.cs</DependentUpon>
-    </Compile>
-    <Compile Include="AdvancedTools\StampSEYR.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="AdvancedTools\StampSEYR.Designer.cs">
-      <DependentUpon>StampSEYR.cs</DependentUpon>
-    </Compile>
-    <Compile Include="AdvancedTools\SwapABGrid.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="AdvancedTools\SwapABGrid.Designer.cs">
-      <DependentUpon>SwapABGrid.cs</DependentUpon>
-    </Compile>
-    <Compile Include="AdvancedTools\uTP\PrintInfo.cs" />
     <Compile Include="Apps\Camera\CameraLayout.cs" />
     <Compile Include="Apps\Camera\CameraViewer.cs">
       <SubType>Form</SubType>
@@ -205,76 +129,6 @@
     <Compile Include="Apps\InlinePositions\Fingerprinting.Designer.cs">
       <DependentUpon>Fingerprinting.cs</DependentUpon>
     </Compile>
-    <Compile Include="AdvancedTools\MapFlip.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="AdvancedTools\MapFlip.designer.cs">
-      <DependentUpon>MapFlip.cs</DependentUpon>
-    </Compile>
-    <Compile Include="AdvancedTools\uTP\PrintLogParser.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="AdvancedTools\uTP\PrintLogParser.Designer.cs">
-      <DependentUpon>PrintLogParser.cs</DependentUpon>
-    </Compile>
-    <Compile Include="Apps\SEYR\Criteria.cs" />
-    <Compile Include="Apps\SEYR\CycleFileViewer.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Apps\SEYR\CycleFileViewer.Designer.cs">
-      <DependentUpon>CycleFileViewer.cs</DependentUpon>
-    </Compile>
-    <Compile Include="Apps\SEYR\DataEntry.cs" />
-    <Compile Include="Apps\SEYR\DataSheet.cs" />
-    <Compile Include="Apps\SEYR\Feature.cs" />
-    <Compile Include="Apps\SEYR\ImageScroller.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Apps\SEYR\ImageScroller.Designer.cs">
-      <DependentUpon>ImageScroller.cs</DependentUpon>
-    </Compile>
-    <Compile Include="Apps\SEYR\Inspection.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Apps\SEYR\Inspection.Designer.cs">
-      <DependentUpon>Inspection.cs</DependentUpon>
-    </Compile>
-    <Compile Include="Apps\SEYR\InspectionRoutine.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Apps\SEYR\InspectionRoutine.Designer.cs">
-      <DependentUpon>InspectionRoutine.cs</DependentUpon>
-    </Compile>
-    <Compile Include="Apps\SEYR\ParseSEYR.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Apps\SEYR\ParseSEYR.Designer.cs">
-      <DependentUpon>ParseSEYR.cs</DependentUpon>
-    </Compile>
-    <Compile Include="Apps\SEYR\PassFailUtility.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Apps\SEYR\PassFailUtility.Designer.cs">
-      <DependentUpon>PassFailUtility.cs</DependentUpon>
-    </Compile>
-    <Compile Include="Apps\SEYR\Project.cs" />
-    <Compile Include="Apps\SEYR\RegionBrowser.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Apps\SEYR\RegionBrowser.Designer.cs">
-      <DependentUpon>RegionBrowser.cs</DependentUpon>
-    </Compile>
-    <Compile Include="Apps\XYZplotter\Configuration.cs" />
-    <Compile Include="Apps\XYZplotter\GroupBounds.cs" />
-    <Compile Include="Apps\XYZplotter\PlotData.cs" />
-    <Compile Include="Apps\XYZplotter\PlotPoint.cs" />
-    <Compile Include="Apps\XYZplotter\Plotter.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Apps\XYZplotter\Plotter.Designer.cs">
-      <DependentUpon>Plotter.cs</DependentUpon>
-    </Compile>
-    <Compile Include="Apps\XYZplotter\Scan.cs" />
     <Compile Include="Utility\HourGlass.cs" />
     <Compile Include="MainMenu.cs">
       <SubType>Form</SubType>
@@ -290,7 +144,6 @@
     </Compile>
     <Compile Include="Apps\InlinePositions\PrintGlyph.cs" />
     <Compile Include="Apps\InlinePositions\StatsTable.cs" />
-    <Compile Include="Utility\PaletteHost.cs" />
     <Compile Include="Utility\PlexiGlass.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -298,12 +151,6 @@
       <DependentUpon>PlexiGlass.cs</DependentUpon>
     </Compile>
     <Compile Include="Program.cs" />
-    <Compile Include="Utility\PromptForInput.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Utility\PromptForInput.Designer.cs">
-      <DependentUpon>PromptForInput.cs</DependentUpon>
-    </Compile>
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Properties\Resources.Designer.cs">
       <AutoGen>True</AutoGen>
@@ -316,59 +163,14 @@
     <Compile Include="Settings.Designer.cs">
       <DependentUpon>Settings.cs</DependentUpon>
     </Compile>
-    <EmbeddedResource Include="AdvancedTools\DataFilter.resx">
-      <DependentUpon>DataFilter.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="AdvancedTools\SelectTool.resx">
-      <DependentUpon>SelectTool.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="AdvancedTools\StampSEYR.resx">
-      <DependentUpon>StampSEYR.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="AdvancedTools\SwapABGrid.resx">
-      <DependentUpon>SwapABGrid.cs</DependentUpon>
-    </EmbeddedResource>
     <EmbeddedResource Include="Apps\Camera\CameraViewer.resx">
       <DependentUpon>CameraViewer.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Apps\InlinePositions\Angleprinting.resx">
       <DependentUpon>Angleprinting.cs</DependentUpon>
     </EmbeddedResource>
-    <EmbeddedResource Include="AdvancedTools\CalGenerator.resx">
-      <DependentUpon>CalGenerator.cs</DependentUpon>
-    </EmbeddedResource>
     <EmbeddedResource Include="Apps\InlinePositions\Fingerprinting.resx">
       <DependentUpon>Fingerprinting.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="AdvancedTools\MapFlip.resx">
-      <DependentUpon>MapFlip.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="AdvancedTools\uTP\PrintLogParser.resx">
-      <DependentUpon>PrintLogParser.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Apps\SEYR\CycleFileViewer.resx">
-      <DependentUpon>CycleFileViewer.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Apps\SEYR\ImageScroller.resx">
-      <DependentUpon>ImageScroller.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Apps\SEYR\Inspection.resx">
-      <DependentUpon>Inspection.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Apps\SEYR\InspectionRoutine.resx">
-      <DependentUpon>InspectionRoutine.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Apps\SEYR\ParseSEYR.resx">
-      <DependentUpon>ParseSEYR.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Apps\SEYR\PassFailUtility.resx">
-      <DependentUpon>PassFailUtility.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Apps\SEYR\RegionBrowser.resx">
-      <DependentUpon>RegionBrowser.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Apps\XYZplotter\Plotter.resx">
-      <DependentUpon>Plotter.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="MainMenu.resx">
       <DependentUpon>MainMenu.cs</DependentUpon>
@@ -379,9 +181,6 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Utility\PlexiGlass.resx">
       <DependentUpon>PlexiGlass.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Utility\PromptForInput.resx">
-      <DependentUpon>PromptForInput.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Properties\Resources.resx">
       <Generator>ResXFileCodeGenerator</Generator>
@@ -406,25 +205,11 @@
     <None Include="App.config" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="Resources\rotateArrow.png" />
-    <None Include="Resources\iconmonstr-cursor-16-32.png" />
-    <None Include="Resources\iconmonstr-cursor-16-32_2.png" />
     <None Include="Resources\iconmonstr-eye-1-24.png" />
     <None Include="Resources\iconmonstr-eye-10-24.png" />
     <EmbeddedResource Include="Resources\LicenseInfo.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </EmbeddedResource>
-    <None Include="Resources\iconmonstr-fullscreen-1-24.png" />
-    <None Include="Resources\help.txt" />
-    <None Include="Resources\magic_select.png" />
-    <None Include="Resources\eraser.png" />
-    <None Include="Resources\UpdateAvailable.png" />
-    <None Include="Resources\iconmonstr-check-mark-1-64.png" />
-    <None Include="Resources\iconmonstr-arrow-48-64.png" />
-    <None Include="Resources\iconmonstr-eye-10-16.png" />
-    <None Include="Resources\toggleOn.png" />
-    <None Include="Resources\toggleOff.png" />
-    <Content Include="grid.ico" />
     <Content Include="XferSuite.ico" />
   </ItemGroup>
   <ItemGroup>
