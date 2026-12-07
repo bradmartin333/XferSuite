@@ -54,10 +54,10 @@ namespace XferSuite
             this.rootLayout.Margin = new System.Windows.Forms.Padding(0);
             this.rootLayout.Name = "rootLayout";
             this.rootLayout.RowCount = 3;
-            this.rootLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 5F));
+            this.rootLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 12F));
             this.rootLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.rootLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
-            this.rootLayout.Size = new System.Drawing.Size(384, 221);
+            this.rootLayout.Size = new System.Drawing.Size(384, 222);
             this.rootLayout.TabIndex = 0;
             //
             // accentBar
@@ -66,7 +66,7 @@ namespace XferSuite
             this.accentBar.Location = new System.Drawing.Point(0, 0);
             this.accentBar.Margin = new System.Windows.Forms.Padding(0);
             this.accentBar.Name = "accentBar";
-            this.accentBar.Size = new System.Drawing.Size(384, 5);
+            this.accentBar.Size = new System.Drawing.Size(384, 12);
             this.accentBar.TabIndex = 3;
             this.accentBar.Paint += new System.Windows.Forms.PaintEventHandler(this.AccentBar_Paint);
             //
@@ -78,10 +78,10 @@ namespace XferSuite
             this.toolsLayout.Controls.Add(this.btnInlinePositions, 0, 0);
             this.toolsLayout.Controls.Add(this.btnCameraViewer, 1, 0);
             this.toolsLayout.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.toolsLayout.Location = new System.Drawing.Point(0, 5);
+            this.toolsLayout.Location = new System.Drawing.Point(0, 12);
             this.toolsLayout.Margin = new System.Windows.Forms.Padding(0);
             this.toolsLayout.Name = "toolsLayout";
-            this.toolsLayout.Padding = new System.Windows.Forms.Padding(8, 10, 8, 0);
+            this.toolsLayout.Padding = new System.Windows.Forms.Padding(8, 4, 8, 0);
             this.toolsLayout.RowCount = 1;
             this.toolsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.toolsLayout.Size = new System.Drawing.Size(384, 173);
@@ -167,7 +167,7 @@ namespace XferSuite
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(236)))), ((int)(((byte)(248)))), ((int)(((byte)(255)))));
-            this.ClientSize = new System.Drawing.Size(384, 221);
+            this.ClientSize = new System.Drawing.Size(384, 222);
             this.Controls.Add(this.rootLayout);
             this.DoubleBuffered = true;
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedSingle;

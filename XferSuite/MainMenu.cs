@@ -27,8 +27,13 @@ namespace XferSuite
         {
             Rectangle bounds = accentBar.ClientRectangle;
             if (bounds.Width == 0 || bounds.Height == 0) return;
-            using (var brush = new System.Drawing.Drawing2D.LinearGradientBrush(bounds, LogoBlue, LogoGreen, 0F))
-                e.Graphics.FillRectangle(brush, bounds);
+            using (var colors = new System.Drawing.Drawing2D.LinearGradientBrush(bounds, LogoBlue, LogoGreen, 0F))
+                e.Graphics.FillRectangle(colors, bounds);
+            // Feather the bottom edge into the background. The brush rectangle starts one pixel
+            // above the strip so the top row keeps the full logo colors.
+            Rectangle fadeArea = new Rectangle(bounds.X, bounds.Y - 1, bounds.Width, bounds.Height + 1);
+            using (var fade = new System.Drawing.Drawing2D.LinearGradientBrush(fadeArea, Color.FromArgb(0, BackColor), BackColor, 90F))
+                e.Graphics.FillRectangle(fade, bounds);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)

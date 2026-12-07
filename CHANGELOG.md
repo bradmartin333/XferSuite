@@ -31,7 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Removed the stale binding redirects from `App.config`. They pointed at FSharp.Core 5.0.0.0 and System.Drawing.Common 4.0.0.2, which aren't shipped, and at Fizzler and `System.Runtime.CompilerServices.Unsafe`, which nothing uses. The build already generates any redirects the app needs.
 - The `XferHelper` project now targets .NET Framework 4.7.2 like the app, instead of 4.6.2, and its empty `Script.fsx` is gone.
 - The file version and product version of `XferSuite.exe` now match the app version instead of `1.0.0.0`. `AssemblyVersion` stays at `1.0.0.0` so saved settings are kept.
-- The main menu has a new layout in the logo's colors: a large labeled tile for each tool, a blue-to-green accent strip along the top and a Settings button underneath. When an update is available, the Settings button turns green and reads "Update to vX.Y" instead of switching to a picture.
+- The main menu has a new layout in the logo's colors: a large labeled tile for each tool, a blue-to-green accent strip along the top that fades into the background and a Settings button underneath. When an update is available, the Settings button turns green and reads "Update to vX.Y" instead of switching to a picture.
 
 ### Removed
 
