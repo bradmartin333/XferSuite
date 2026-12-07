@@ -4,11 +4,26 @@ on:
     branches: [ master, develop ]
   pull_request:
     branches: [ master, develop ]
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+      # Every run checks the version is the same everywhere. Runs aimed at master (PRs into it and
+      # pushes to it) also check it is newer than the latest release and has a CHANGELOG section.
+      - name: Check Version
+        id: version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGETS_MASTER: ${{ github.ref == 'refs/heads/master' || github.base_ref == 'master' }}
+        run: ./scripts/Test-Version.ps1 -Release:($env:TARGETS_MASTER -eq 'true') -NotesPath release-notes.md
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v3
         with:
@@ -23,3 +38,47 @@ jobs:
         run: msbuild XferSuite.sln -property:Configuration=Release -property:Platform=x64 -maxCpuCount -verbosity:minimal
       - name: Test
         run: dotnet test XferHelper.Tests\XferHelper.Tests.fsproj --no-build -c Release -p:Platform=x64
+      - name: Upload Build Output
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-build
+          path: |
+            XferSuite/bin/x64/Release/
+            release-notes.md
+          if-no-files-found: error
+
+  # Only after a push to master builds and tests: package the installer and publish the release
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download Build Output
+        uses: actions/download-artifact@v8
+        with:
+          name: release-build
+      - name: Build Installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/O$env:RUNNER_TEMP\setup" Setup\XferSuiteSetup.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exe = "$env:RUNNER_TEMP\setup\XferSuiteSetup.exe"
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path "$exe.sha256" -Value "$hash  XferSuiteSetup.exe" -Encoding ascii
+          Write-Host "SHA-256: $hash"
+      # Created as a draft and published once both assets are attached, so neither old clients
+      # (which watch tags) nor new ones (which watch releases) see a release without its installer
+      - name: Publish Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.build.outputs.version }}
+        run: |
+          gh release create $env:TAG "$env:RUNNER_TEMP\setup\XferSuiteSetup.exe" "$env:RUNNER_TEMP\setup\XferSuiteSetup.exe.sha256" `
+            --draft --target $env:GITHUB_SHA --title $env:TAG --notes-file release-notes.md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          gh release edit $env:TAG --draft=false --latest

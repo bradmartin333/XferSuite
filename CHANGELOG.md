@@ -9,7 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - An `XferHelper.Tests` project with unit tests for the `Stats`, `Metro` and `Placement` functions. It includes a regression test for the bug where a single-format file changed how later files were parsed. CI runs the tests on every push and pull request.
-
+- `scripts/Set-Version.ps1` sets the version everywhere it is defined and starts its CHANGELOG section. CI fails if the versions disagree, or, for `master`, if the version isn't newer than the latest release or has no CHANGELOG section.
+- Pushes to `master` publish a GitHub release for the new version, with the installer and its SHA-256 attached and the CHANGELOG section as release notes.
 - Each print in the Fingerprint print list now shows its best-fit rotation (µrad) of the placement error, with a small picture.
 - A "Copy Stats" button in the Fingerprint window copies every print's stats, with its region, the file name, the thresholds and whether the median error is removed.
 
@@ -26,6 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Inline Positions, Fingerprint and Angleprint redraw faster on files with many prints.
 - CI now runs on pull requests and on pushes to `develop` as well as `master`, builds the whole solution as `Release|x64` (the configuration the installer ships), and uses current versions of the checkout, MSBuild and NuGet actions.
 - The installer script uses paths relative to itself instead of a fixed `F:\source\XferSuite` folder, so it builds from any clone. It picks up the build output with wildcards instead of a hand-written file list, and no longer ships the unused XML doc files.
+- Updating now downloads the installer attached to the latest GitHub release instead of the copy committed to `master`, and checks it against the release's published SHA-256 before running it. If the check fails, the download is deleted and the download page opens instead.
+- The file version and product version of `XferSuite.exe` now match the app version instead of `1.0.0.0`. `AssemblyVersion` stays at `1.0.0.0` so saved settings are kept.
 
 ### Fixed
 

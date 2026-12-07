@@ -4,16 +4,20 @@ Developer-facing work: CI, the installer, versioning and project housekeeping. N
 
 ## Findings
 
-- **The update channel is "whatever setup exe is on `master`"**, with no integrity check. Non-breaking improvement:
-  1. Keep the raw `master` path working, since old clients use it.
-  2. Also attach the setup to each GitHub Release.
-  3. Have new clients download the release asset and verify its SHA-256.
-- **Version is defined in three places:** `MainMenu.cs:11-12`, `XferSuiteSetup.iss:5`, and `AssemblyInfo.cs` (stuck at `1.0.0.0`). **Leave `AssemblyVersion` alone.** User settings are stored in a folder named after it, so changing it would reset everyone's saved settings. Sync `AssemblyFileVersion`/`AssemblyInformationalVersion` instead.
 - **`App.config` binding redirects point at old versions** (FSharp.Core → 5.0.0.0, System.Drawing.Common → 4.0.0.2) while newer ones are referenced. **Verify** the generated `XferSuite.exe.config`, then delete the stale hand-written entries.
 - **The `XferHelper` F# project targets `net462`**, but the app targets `net472`. Align them.
 - **`XferHelper/Script.fsx` is empty.** Remove it.
 
+## Releasing v5.0
+
+v5.0 is the last release that old clients find through the committed `Setup/XferSuiteSetup.exe`. Clients before v5.0 download that file from the raw `master` path whenever a newer tag appears. From v5.0 on, clients download the installer attached to the latest release and check its SHA-256.
+
+1. On `develop`, run `scripts/Set-Version.ps1 5.0` and commit.
+2. Merge `develop` into `master`. CI checks the version, builds, tests, and publishes the `v5.0` release with `XferSuiteSetup.exe` and `XferSuiteSetup.exe.sha256` attached.
+3. **Straight away**, download `XferSuiteSetup.exe` from the v5.0 release, commit it to `master` as `Setup/XferSuiteSetup.exe` and push. Until this lands, old clients that check for updates reinstall v4.11.
+4. Once old clients have had time to update, run `git rm --cached Setup/XferSuiteSetup.exe` and add `Setup/XferSuiteSetup.exe` to `.gitignore`. Clients still on v4.x then get a download error instead of an update, so leave it as long as practical.
+
 ## Suggested order
 
-1. The release-asset update channel with SHA-256 verification.
-2. Housekeeping: binding redirects, `XferHelper` target framework, the empty `Script.fsx`.
+1. Housekeeping: binding redirects, `XferHelper` target framework, the empty `Script.fsx`.
+2. Release v5.0 as above.
