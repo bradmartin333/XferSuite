@@ -81,13 +81,13 @@ namespace XferSuite
         }
 
         /// <summary>
-        /// Turns the Settings button into an update prompt, so a new release is noticed
-        /// without opening the Settings window
+        /// Turns the Settings tile into an update prompt with a steady glow, so a new release
+        /// is noticed without opening the Settings window
         /// </summary>
         public void ShowUpdateAvailable(string version)
         {
             btnSettings.Text = $"Update to {version}";
-            btnSettings.BackColor = Color.FromArgb(178, 245, 160);
+            btnSettings.AlwaysGlow = true;
             toolTip.SetToolTip(btnSettings, "A new version is available: open Settings to update");
         }
 

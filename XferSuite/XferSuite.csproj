@@ -130,6 +130,9 @@
       <DependentUpon>Fingerprinting.cs</DependentUpon>
     </Compile>
     <Compile Include="Utility\HourGlass.cs" />
+    <Compile Include="Utility\TileButton.cs">
+      <SubType>Component</SubType>
+    </Compile>
     <Compile Include="MainMenu.cs">
       <SubType>Form</SubType>
     </Compile>
