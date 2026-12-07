@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- An `XferHelper.Tests` project with unit tests for the `Stats`, `Metro` and `Placement` functions. It includes a regression test for the bug where a single-format file changed how later files were parsed. CI runs the tests on every push and pull request.
+
 - Each print in the Fingerprint print list now shows its best-fit rotation (µrad) of the placement error, with a small picture.
 - A "Copy Stats" button in the Fingerprint window copies every print's stats, with its region, the file name, the thresholds and whether the median error is removed.
 

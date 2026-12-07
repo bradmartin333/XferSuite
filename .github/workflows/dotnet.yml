@@ -21,3 +21,5 @@ jobs:
         run: nuget restore ./XferSuite.sln
       - name: Build Solution
         run: msbuild XferSuite.sln -property:Configuration=Release -property:Platform=x64 -maxCpuCount -verbosity:minimal
+      - name: Test
+        run: dotnet test XferHelper.Tests\XferHelper.Tests.fsproj --no-build -c Release -p:Platform=x64
