@@ -4,9 +4,6 @@ Developer-facing work: CI, the installer, versioning and project housekeeping. N
 
 ## Findings
 
-- **CI only runs on pushes to `master`** (`.github/workflows/dotnet.yml`). Add `pull_request` and `develop` triggers.
-- **CI action versions are old** (`actions/checkout@v3`, `microsoft/setup-msbuild@v1.1`, NuGet 5.x). Bump to current majors.
-- **CI builds a different configuration than what ships.** CI builds `Release|AnyCPU` while the installer packages `bin\x64\Release`. Build `/p:Platform=x64`.
 - **The installer script is machine-specific:** `Setup/XferSuiteSetup.iss` hard-codes `F:\source\XferSuite\...` and lists every DLL by hand. Use a relative `#define SourceDir` and wildcard sources.
 - **The update channel is "whatever setup exe is on `master`"**, with no integrity check. Non-breaking improvement:
   1. Keep the raw `master` path working, since old clients use it.
@@ -20,8 +17,7 @@ Developer-facing work: CI, the installer, versioning and project housekeeping. N
 
 ## Suggested order
 
-1. CI on PRs and `develop`, building x64, with current action versions.
-2. A small test project, run in CI. Start with the `XferHelper` `Metro`/`Stats` functions, including a regression test for the single-format flag bug.
-3. Relative paths and wildcard sources in the installer script.
-4. The release-asset update channel with SHA-256 verification.
-5. Housekeeping: binding redirects, `XferHelper` target framework, the empty `Script.fsx`.
+1. A small test project, run in CI. Start with the `XferHelper` `Metro`/`Stats` functions, including a regression test for the single-format flag bug.
+2. Relative paths and wildcard sources in the installer script.
+3. The release-asset update channel with SHA-256 verification.
+4. Housekeeping: binding redirects, `XferHelper` target framework, the empty `Script.fsx`.

@@ -1,21 +1,23 @@
 name: .NET
 on:
   push:
-    branches: [ master ]
+    branches: [ master, develop ]
+  pull_request:
+    branches: [ master, develop ]
 jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
       - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@v1.1
+        uses: microsoft/setup-msbuild@v3
         with:
           msbuild-architecture: x64
       - name: Setup NuGet
-        uses: NuGet/setup-nuget@v1
+        uses: NuGet/setup-nuget@v4
         with:
-          nuget-version: '5.x'
+          nuget-version: 'latest'
       - name: Restore Packages
         run: nuget restore ./XferSuite.sln
       - name: Build Solution
-        run: msbuild XferSuite\XferSuite.csproj -property:Configuration="Release"
+        run: msbuild XferSuite.sln -property:Configuration=Release -property:Platform=x64 -maxCpuCount -verbosity:minimal
