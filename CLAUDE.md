@@ -42,3 +42,8 @@ Ways to check UI code without clicking through it:
 - When a fix comes from a review or plan doc, delete the item from the doc rather than marking it fixed. Don't use generated-looking IDs (`B12`, `S1`) or `§` references in docs. Refer to items by descriptive names.
 - Source files are CRLF, mostly UTF-8 with a BOM. Git Bash `sed -i` converts them to LF, so use the Edit tool.
 - Python isn't installed. Use `uv run --no-project python` if needed.
+
+## Branches and worktrees
+
+- ALWAYS ask the user before starting work whether to create a feature branch or stay on the current branch. Don't pick one yourself, even for a Vikunja task or a background job.
+- ALWAYS clean up any worktree you create, as if it was never there. Before finishing, remove it (`git worktree remove`, then `git worktree prune`), delete leftover folders such as an empty `.claude/worktrees`, and remove any junctions or links you added (for example a `packages` link). Unset any upstream that `git worktree add` set on the branch. Check that `git worktree list` shows only the main checkout. Committed work stays on its branch.
