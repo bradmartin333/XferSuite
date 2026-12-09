@@ -32,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Removed the stale binding redirects from `App.config`. They pointed at FSharp.Core 5.0.0.0 and System.Drawing.Common 4.0.0.2, which aren't shipped, and at Fizzler and `System.Runtime.CompilerServices.Unsafe`, which nothing uses. The build already generates any redirects the app needs.
 - The `XferHelper` project now targets .NET Framework 4.7.2 like the app, instead of 4.6.2, and its empty `Script.fsx` is gone.
 - The file version and product version of `XferSuite.exe` now match the app version instead of `1.0.0.0`. `AssemblyVersion` stays at `1.0.0.0` so saved settings are kept.
+- Internal cleanup with no visible change: removed the unused print number that Inline Positions, Fingerprint and Angleprint stored on every position, which was also one higher than it should have been.
 
 ### Fixed
 

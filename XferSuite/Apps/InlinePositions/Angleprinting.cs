@@ -78,7 +78,6 @@ namespace XferSuite.Apps.InlinePositions
 
             string[] indices = Metro.prints(_Raw); // Get all prints in RR RC R C format
             int printIdx = 1;
-            int posIdx = 0;
             foreach (string index in indices)
             {
                 if (!_Prints.Contains(index))
@@ -88,8 +87,6 @@ namespace XferSuite.Apps.InlinePositions
                     PrintList.Items.Add(string.Format("{0}: {1}", printIdx, index));
                     printIdx += 1;
                 }
-                _Raw[posIdx].PrintNum = printIdx; // Assign an print index to each passing device
-                posIdx += 1;
             }
 
             MakePlot();

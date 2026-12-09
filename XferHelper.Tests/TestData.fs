@@ -41,8 +41,7 @@ let withFile (lines: string seq) f =
 
 /// A position in print (1,1,1,1) with the given location (mm) and errors (mm)
 let position x y xe ye : Metro.Position =
-    { PrintNum = 0
-      Num = 1
+    { Num = 1
       X = x
       Y = y
       RR = 1

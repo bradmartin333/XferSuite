@@ -131,7 +131,6 @@ namespace XferSuite.Apps.InlinePositions
 
             string[] indices = Metro.prints(_raw);
             int printIdx = 1;
-            int posIdx = 0;
             foreach (string index in indices)
             {
                 if (!_prints.Contains(index))
@@ -140,8 +139,6 @@ namespace XferSuite.Apps.InlinePositions
                     PrintList.Items.Add(string.Format("{0}: {1}", printIdx, index));
                     printIdx += 1;
                 }
-                _raw[posIdx].PrintNum = printIdx;
-                posIdx += 1;
             }
 
             MakePlot();

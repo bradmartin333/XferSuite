@@ -149,19 +149,9 @@ namespace XferSuite.Apps.InlinePositions
 
             // Rebuild the print list from scratch so filtered-out prints don't linger
             _Prints.Clear();
-            string[] indices = Metro.prints(_Raw);
-            int printIdx = 1;
-            int posIdx = 0;
-            foreach (string index in indices)
-            {
+            foreach (string index in Metro.prints(_Raw))
                 if (!_Prints.Contains(index))
-                {
                     _Prints.Add(index);
-                    printIdx += 1;
-                }
-                _Raw[posIdx].PrintNum = printIdx;
-                posIdx += 1;
-            }
 
             _RawByPrint = Metro.groupByPrint(_Raw);
             MakePlots();
@@ -735,7 +725,7 @@ namespace XferSuite.Apps.InlinePositions
 
         private void BtnShowFingerprintPlots_Click(object sender, EventArgs e)
         {
-            // Use a copy of the filtered data, because the form rewrites PrintNum and Aln
+            // Use a copy of the filtered data, because the form rescores Aln
             Form form = new Fingerprinting(Metro.copyData(_Raw)) { Text = new FileInfo(_Path).Name };
             form.Activated += MainMenu.Form_Activated;
             form.Show();
@@ -743,7 +733,7 @@ namespace XferSuite.Apps.InlinePositions
 
         private void BtnShowAnglePlots_Click(object sender, EventArgs e)
         {
-            // Use a copy of the filtered data, because the form rewrites PrintNum and Aln
+            // Use a copy of the filtered data, because the form rescores Aln
             Form form = new Angleprinting(Metro.copyData(_Raw)) { Text = new FileInfo(_Path).Name };
             form.Activated += MainMenu.Form_Activated;
             form.Show();

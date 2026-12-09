@@ -238,10 +238,8 @@ let ``copyData keeps the values but not the instances`` () =
     let copy = Metro.copyData data
     Assert.Equal<Metro.Position []>(data, copy)
 
-    // Changes to the copy, as Fingerprint and Angleprint make, leave the original alone
-    copy.[0].PrintNum <- 42
+    // Rescoring the copy, as Fingerprint and Angleprint do, leaves the original alone
     Metro.rescore copy 1.0 1.0 0.0 0.0
-    Assert.Equal(0, data.[0].PrintNum)
     Assert.Equal<string []>([| " PASS "; " PASS " |], data |> Array.map (fun p -> p.Aln))
     Assert.Equal<string []>([| " FAIL "; " FAIL " |], copy |> Array.map (fun p -> p.Aln))
 
