@@ -503,3 +503,14 @@ let ``applyFilter throws on a number that isn't one`` () =
 [<Fact>]
 let ``applyFilter with no data never reads the number`` () =
     Assert.Empty(Metro.applyFilter [| "X"; "<"; "abc" |] [||])
+
+[<Fact>]
+let ``error medians skip NaN errors, and are 0 when there are none`` () =
+    let data =
+        [| position 0.0 0.0 0.001 0.004
+           position 0.0 0.0 nan nan
+           position 0.0 0.0 0.003 0.002 |]
+    Assert.Equal(0.002, Metro.xErrorMedian data, 9)
+    Assert.Equal(0.003, Metro.yErrorMedian data, 9)
+    Assert.Equal(0.0, Metro.xErrorMedian [| position 0.0 0.0 nan nan |])
+    Assert.Equal(0.0, Metro.yErrorMedian [||])

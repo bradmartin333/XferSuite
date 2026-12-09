@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Inline Positions filters now apply to the box, sigma and yield plots, and prints with 0% yield now show on the yield plot.
 - Inline Positions no longer crashes, or shows `NaN%`, when every position is filtered out.
 - Plots redraw after the window is maximized or snapped, saved plots keep the on-screen X:Y scale, and saving no longer leaks memory.
+- With "Print Remove Median Error" on, a position with no error value no longer empties the Quality plot and print stats.
 - The print list no longer flickers when prints are selected.
 - The Camera viewer no longer leaks memory with every frame, and reliably saves and restores its layout on every PC, even with the camera unplugged, a monitor disconnected or a damaged layout file from an older version.
 - Unexpected errors show a short message and are logged to `%LOCALAPPDATA%\XferSuite\error.log`.

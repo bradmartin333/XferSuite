@@ -452,15 +452,20 @@ module Metro =
 
     let yError (data: Position []) = data |> Array.map (fun x -> x.YE * 1e3)
 
+    /// <returns>The median of the values that aren't NaN, or 0 if there are none</returns>
+    let private medianIgnoringNaN (values: float []) =
+        let kept = values |> Array.filter (Double.IsNaN >> not)
+        if kept.Length = 0 then 0.0 else Statistics.Median kept
+
     let xErrorMedian (data: Position []) =
         data
         |> Array.map (fun x -> x.XE)
-        |> Statistics.Median
+        |> medianIgnoringNaN
 
     let yErrorMedian (data: Position []) =
         data
         |> Array.map (fun x -> x.YE)
-        |> Statistics.Median
+        |> medianIgnoringNaN
 
     let x3Sig (data: Position []) =
         data
@@ -687,12 +692,8 @@ module Placement =
     /// transform is within the thresholds of zero
     /// </returns>
     let removePrintFit (thresholdX: float) (thresholdY: float) (data: Metro.Position []) : Summary * Metro.Position [] =
-        let median (values: float []) =
-            let kept = values |> Array.filter (Double.IsNaN >> not)
-            if kept.Length = 0 then 0.0 else Statistics.Median kept
-
-        let medianX = data |> Array.map (fun p -> p.XE) |> median
-        let medianY = data |> Array.map (fun p -> p.YE) |> median
+        let medianX = Metro.xErrorMedian data
+        let medianY = Metro.yErrorMedian data
         let s = Metro.within thresholdX thresholdY medianX medianY data |> summarize
         let f = if s.Fit.Count = 0 then translation medianX medianY else s.Fit
 
