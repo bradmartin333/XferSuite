@@ -20,9 +20,9 @@ namespace XferSuite.Apps.InlinePositions
     {
         private float _VectorMagnitude = 1500F;
         [
-            Category("Print Plot"),
+            Category("User Parameters"),
             Description("Value to multiply position error by in the Vectors plot"),
-            DisplayName("Vector Magnitude")
+            DisplayName("Print Vector Magnitude")
         ]
         public float VectorMagnitude
         {
@@ -36,9 +36,9 @@ namespace XferSuite.Apps.InlinePositions
 
         private float _AngleMagnitude = 2F;
         [
-            Category("Print Plot"),
+            Category("User Parameters"),
             Description("Value to multiply angle error by for the size of the points in the Angle plot"),
-            DisplayName("Angle Magnitude")
+            DisplayName("Print Angle Magnitude")
         ]
         public float AngleMagnitude
         {
@@ -52,7 +52,7 @@ namespace XferSuite.Apps.InlinePositions
 
         private float _PrintThresholdX = 1.5F;
         [
-            Category("Print Plot"),
+            Category("User Parameters"),
             Description("Positions with placement error greater than this micron value in the X direction, from the median error when it's removed or from each print's fitted transform when that is removed, are left out of the Vectors and Angle plots and the print list stats"),
             DisplayName("Print Threshold X")
         ]
@@ -68,7 +68,7 @@ namespace XferSuite.Apps.InlinePositions
 
         private float _PrintThresholdY = 1.5F;
         [
-            Category("Print Plot"),
+            Category("User Parameters"),
             Description("Positions with placement error greater than this micron value in the Y direction, from the median error when it's removed or from each print's fitted transform when that is removed, are left out of the Vectors and Angle plots and the print list stats"),
             DisplayName("Print Threshold Y")
         ]
@@ -84,9 +84,9 @@ namespace XferSuite.Apps.InlinePositions
 
         private bool _RemoveMedianError = true;
         [
-            Category("Print Plot"),
+            Category("User Parameters"),
             Description("Subtract the median placement error from the vectors, and center the print thresholds on it"),
-            DisplayName("Remove Median Error")
+            DisplayName("Print Remove Median Error")
         ]
         public bool RemoveMedianError
         {
