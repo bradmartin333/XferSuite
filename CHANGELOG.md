@@ -45,5 +45,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The main menu no longer freezes at startup while checking for updates on a slow or offline network. The check now runs in the background.
 - Saving Inline Positions, Fingerprint and Angleprint plots no longer leaks image memory.
 - Fingerprint and Angleprint now show only the data left after the filters applied in Inline Positions, instead of every print in the file. Their print list and Copy Stats match the filtered data too.
-- Opening an Inlinepositions file that has a bad row, such as a last line the printer is still writing, a missing column or a `NaN` value, no longer crashes the app. Those rows are skipped, and Inline Positions says how many were skipped. Files that the printer still has open can now be opened too.
+- Opening an Inlinepositions file that has a bad row, such as a last line the printer is still writing, a missing column or a value that isn't a number, no longer crashes the app. Those rows are skipped, and Inline Positions says how many were skipped. Files that the printer still has open can now be opened too.
 - An unexpected error now shows a short message instead of the default crash dialog, and its details are saved to `%LOCALAPPDATA%\XferSuite\error.log`.

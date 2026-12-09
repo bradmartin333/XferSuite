@@ -168,8 +168,8 @@ module Metro =
           AE = AE }
 
     /// <returns>
-    /// The position in a data row, or None if the row is cut short, has a value that
-    /// isn't a number, or has a non-finite number (such as NaN)
+    /// The position in a data row, or None if the row is cut short or has a value
+    /// that isn't a number. NaN is a number here, so rows with NaN are kept.
     /// </returns>
     let tryToPosition (single: bool) (csvData: string) =
         let columns = if single then 11 else 15
@@ -178,15 +178,7 @@ module Metro =
             None
         else
             try
-                let p = toPosition single csvData
-
-                let finite x =
-                    not (Double.IsNaN x || Double.IsInfinity x)
-
-                if [ p.X; p.Y; p.XE; p.YE; p.AE ] |> List.forall finite then
-                    Some p
-                else
-                    None
+                Some(toPosition single csvData)
             with
             | :? FormatException
             | :? OverflowException -> None

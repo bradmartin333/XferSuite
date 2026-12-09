@@ -71,9 +71,11 @@ let ``read skips and counts rows that can't be parsed`` () =
 
     withFile ([ Metro.CSVschema; cut; good; text; nan ] @ normalRows @ [ "" ]) (fun path ->
         let result = Metro.read path
-        Assert.Equal(3, result.Skipped)
-        Assert.Equal<int []>([| 1; 1; 2; 3 |], result.Positions |> Array.map (fun p -> p.Num))
-        Assert.Equal(4, (Metro.reader path).Length))
+        Assert.Equal(2, result.Skipped)
+        Assert.Equal<int []>([| 1; 1; 1; 2; 3 |], result.Positions |> Array.map (fun p -> p.Num))
+        // NaN always parsed, so its row is kept as before
+        Assert.True(System.Double.IsNaN result.Positions.[1].AE)
+        Assert.Equal(5, (Metro.reader path).Length))
 
 [<Fact>]
 let ``read counts nothing as skipped in a clean or header-only file`` () =
