@@ -43,6 +43,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The update check no longer fails with "Check Network Connection" when many computers share one network. It used the GitHub API, which allows each internet address only 60 requests an hour, so every XferSuite start on the network used up the same allowance. It now finds the latest release from the GitHub releases page instead. If GitHub answers with an error, the button now says "Update Check Failed" instead of blaming the network.
 - Fingerprint and Angleprint PNG exports now match the plot window's size instead of always being square, so the exported map keeps the same X:Y scale as on screen.
 - Opening a single-format Inlinepositions file no longer causes later normal files (and the Fingerprint/Angleprint windows) to be parsed with the wrong columns. Each file is now parsed by its own header.
 - Applying data filters in Inline Positions no longer leaves filtered-out prints in the box, sigma and yield plots.
