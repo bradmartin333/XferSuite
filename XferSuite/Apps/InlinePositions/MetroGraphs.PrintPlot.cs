@@ -110,7 +110,6 @@ namespace XferSuite.Apps.InlinePositions
             set
             {
                 _RemoveFittedTransform = value;
-                SizePrintList();
                 MakePrintPlot();
             }
         }
@@ -137,6 +136,12 @@ namespace XferSuite.Apps.InlinePositions
         /// <summary>Stats of each print, in the order of the print list</summary>
         private Placement.Summary[] _Summaries;
         private double _MaxRotation;
+
+        /// <summary>
+        /// Rotation of each print left after removing its fitted transform, in the order of the
+        /// print list, or null when the transform isn't removed
+        /// </summary>
+        private double[] _ResidualRotation;
 
         /// <summary>Entropy of each print for the plot type, or null when it isn't shown</summary>
         private double[] _Entropy;
@@ -228,20 +233,6 @@ namespace XferSuite.Apps.InlinePositions
 
         private void ChkEntropy_CheckedChanged(object sender, EventArgs e) => MakePrintPlot();
 
-        /// <summary>Height of a print list entry, for its picture</summary>
-        private const int MinPrintItemHeight = 36;
-
-        /// <summary>
-        /// Sizes the print list entries for their lines of text: the print and its stats, and the
-        /// residual 3σ when the fit is removed. The font grows with display scaling.
-        /// </summary>
-        private void SizePrintList()
-        {
-            int lines = RemoveFittedTransform ? 3 : 2;
-            PrintList.ItemHeight = Math.Max(MinPrintItemHeight, lines * PrintList.Font.Height + 6);
-            PrintList.Invalidate();
-        }
-
         /// <summary>
         /// Every position with its print's fitted transform subtracted from its error, leaving the
         /// error the transform can't explain. A print with nothing to fit has the median error removed instead.
@@ -284,7 +275,12 @@ namespace XferSuite.Apps.InlinePositions
                 passing = Metro.within(PrintThresholdX, PrintThresholdY, 0, 0, ResidualData(xErrorMedian, yErrorMedian));
                 xErrorMedian = 0;
                 yErrorMedian = 0;
+                // The rotation each print has left, for the print list pictures
+                IDictionary<string, Metro.Position[]> residualByPrint = Metro.groupByPrint(passing);
+                _ResidualRotation = _Prints.Select(p => Placement.summarize(Metro.printFrom(residualByPrint, p)).Rotation).ToArray();
             }
+            else
+                _ResidualRotation = null;
 
             bool isQuality = type != Vectors && type != Angle;
             Metro.Position[] source = isQuality ? Metro.withQuality(type, _Data).Item1 : passing;
@@ -469,13 +465,12 @@ namespace XferSuite.Apps.InlinePositions
                 string stats = StatsTable.Format(s.Rotation, "F1") + " µrad";
                 if (_Entropy != null && e.Index < _Entropy.Length)
                     stats += "   Entropy " + StatsTable.Format(_Entropy[e.Index], "F3");
-                string[] lines = RemoveFittedTransform
-                    ? new[] { label, stats, string.Format("Residual 3σ X {0}  Y {1} µm",
-                        StatsTable.Format(s.ResidualX3Sigma, "F2"), StatsTable.Format(s.ResidualY3Sigma, "F2")) }
-                    : new[] { label, stats };
-                Point text = new Point(glyph.Right + 4, e.Bounds.Y + (e.Bounds.Height - lines.Length * e.Font.Height) / 2);
-                PrintGlyph.Draw(e.Graphics, glyph, s.Rotation, _MaxRotation, e.ForeColor, selected);
-                PrintGlyph.DrawLines(e.Graphics, e.Font, e.ForeColor, text, lines);
+                Point text = new Point(glyph.Right + 4, e.Bounds.Y + (e.Bounds.Height - 2 * e.Font.Height) / 2);
+                if (_ResidualRotation != null && e.Index < _ResidualRotation.Length)
+                    PrintGlyph.DrawCorrected(e.Graphics, glyph, s.Rotation, _ResidualRotation[e.Index], _MaxRotation, e.ForeColor, selected);
+                else
+                    PrintGlyph.Draw(e.Graphics, glyph, s.Rotation, _MaxRotation, e.ForeColor, selected);
+                PrintGlyph.DrawLines(e.Graphics, e.Font, e.ForeColor, text, label, stats);
             }
             else
             {

@@ -14,12 +14,32 @@ namespace XferSuite.Apps.InlinePositions
         /// <summary>How far the largest rotation in the file turns the picture</summary>
         private const double MaxTurnDegrees = 20;
 
+        /// <summary>The outline of the rotation a removed fit took out, apart from the gray nominal print</summary>
+        private static readonly Color RemovedColor = Color.FromArgb(230, 130, 30);
+
         /// <summary>
         /// A dashed square for the nominal print and a solid square turned by the print's rotation
         /// (exaggerated relative to the largest in the file). The plot reverses both X and Y, which
         /// turns everything by 180°; that keeps the sense of rotation, so the picture matches the plot.
         /// </summary>
         public static void Draw(Graphics g, Rectangle box, double rotation, double maxRotation, Color fore, bool selected)
+        {
+            DrawPrint(g, box, rotation, double.NaN, maxRotation, fore, selected);
+        }
+
+        /// <summary>
+        /// The print after its fitted transform is removed: an orange dashed outline turned by the
+        /// rotation that was removed, and the solid outline turned by the rotation left, on the
+        /// same scale, so the solid outline shows how close to square the correction brings it
+        /// </summary>
+        public static void DrawCorrected(Graphics g, Rectangle box, double removedRotation, double residualRotation,
+            double maxRotation, Color fore, bool selected)
+        {
+            DrawPrint(g, box, residualRotation, removedRotation, maxRotation, fore, selected);
+        }
+
+        private static void DrawPrint(Graphics g, Rectangle box, double rotation, double removedRotation,
+            double maxRotation, Color fore, bool selected)
         {
             GraphicsState state = g.Save();
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -39,15 +59,24 @@ namespace XferSuite.Apps.InlinePositions
                 g.DrawLine(nominal, cx, cy - half, cx, cy + half);
             }
 
+            if (!StatsTable.IsMissing(removedRotation))
+                using (Pen removed = new Pen(selected ? fore : RemovedColor) { DashStyle = DashStyle.Dash })
+                    DrawOutline(g, cx, cy, half, removedRotation, maxRotation, removed);
             if (!StatsTable.IsMissing(rotation))
-            {
-                double turn = maxRotation > 0 ? MaxTurnDegrees * rotation / maxRotation : 0;
-                g.TranslateTransform(cx, cy);
-                // Screen Y points down, so a counter-clockwise turn is a negative angle here
-                g.RotateTransform((float)-turn);
                 using (Pen print = new Pen(fore, 1.5f))
-                    g.DrawRectangle(print, -half, -half, half * 2, half * 2);
-            }
+                    DrawOutline(g, cx, cy, half, rotation, maxRotation, print);
+            g.Restore(state);
+        }
+
+        /// <summary>The print's outline around the center, turned by the rotation</summary>
+        private static void DrawOutline(Graphics g, float cx, float cy, float half, double rotation, double maxRotation, Pen pen)
+        {
+            double turn = maxRotation > 0 ? MaxTurnDegrees * rotation / maxRotation : 0;
+            GraphicsState state = g.Save();
+            g.TranslateTransform(cx, cy);
+            // Screen Y points down, so a counter-clockwise turn is a negative angle here
+            g.RotateTransform((float)-turn);
+            g.DrawRectangle(pen, -half, -half, half * 2, half * 2);
             g.Restore(state);
         }
 
