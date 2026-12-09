@@ -661,71 +661,45 @@ namespace XferSuite.Apps.InlinePositions
         }
 
         /// <summary>
-        /// Hacky way of making a big report from all the plots
+        /// One image of the main plots: a row each of scatter, histogram and sigma plots,
+        /// then the yield plot across the bottom. The plots are named here, so moving or
+        /// adding tabs doesn't change the summary.
         /// </summary>
         private Bitmap ComposeSummary()
         {
-            Size size = new Size(0, 0);
+            PlotView[][] rows =
+            {
+                new[] { scatterPlot, errorScatterPlot },
+                new[] { histogramPlotX, histogramPlotY },
+                new[] { sigmaPlotX, sigmaPlotY },
+            };
 
-            foreach (TabPage page in tabControl.TabPages)
-                foreach (TableLayoutPanel tlp in page.Controls.OfType<TableLayoutPanel>())
-                    foreach (PlotView plot in tlp.Controls.OfType<PlotView>())
-                        if (!(plot.Tag == null))
-                        {
-                            if (plot.Width > size.Width)
-                                size = new Size(plot.Width, size.Height);
-                            if (plot.Height > size.Height)
-                                size = new Size(size.Width, plot.Height);
-                        }
+            // Each cell is as big as the largest scatter or histogram plot on screen
+            PlotView[] sizedBy = { scatterPlot, errorScatterPlot, histogramPlotX, histogramPlotY };
+            Size size = new Size(sizedBy.Max(p => p.Width), sizedBy.Max(p => p.Height));
+            int width = size.Width * 2;
+            int height = size.Height * (rows.Length + 1);
 
-            Bitmap bmp = new Bitmap(size.Width * 2, size.Height * 4);
-
-            int pageIDX = 0;
-            int i = 0;
-            int j = 0;
-
+            Bitmap bmp = new Bitmap(width, height);
             using (Graphics g = Graphics.FromImage(bmp))
             {
-                g.FillRectangle(Brushes.White, new Rectangle(0, 0, size.Width * 2, size.Height * 4));
+                g.FillRectangle(Brushes.White, new Rectangle(0, 0, width, height));
 
-                foreach (TabPage page in tabControl.TabPages)
-                {
-                    if (pageIDX < 4 && pageIDX != 2) // Don't wan't boxplot
-                    {
-                        foreach (TableLayoutPanel tlp in page.Controls.OfType<TableLayoutPanel>())
-                        {
-                            foreach (PlotView plot in tlp.Controls.OfType<PlotView>())
-                            {
-                                var pngExporter = new PngExporter { Width = size.Width, Height = size.Height };
-                                using (Bitmap plotImage = pngExporter.ExportToBitmap(plot.Model))
-                                    g.DrawImage(plotImage, new Rectangle(i * size.Width, j * size.Height, size.Width, size.Height),
-                                        new Rectangle(0, 0, size.Width, size.Height), GraphicsUnit.Pixel);
+                for (int j = 0; j < rows.Length; j++)
+                    for (int i = 0; i < rows[j].Length; i++)
+                        DrawPlot(g, rows[j][i], new Rectangle(i * size.Width, j * size.Height, size.Width, size.Height));
 
-                                i += 1;
-                                if (i == 2)
-                                {
-                                    i = 0;
-                                    j += 1;
-                                }
-                            }
-                        }
-                    }
-                    else if (pageIDX == 4) // Yield plot
-                    {
-                        foreach (PlotView plot in page.Controls.OfType<PlotView>()) // There is only one
-                        {
-                            var pngExporter = new PngExporter { Width = size.Width * 2, Height = size.Height };
-                            using (Bitmap plotImage = pngExporter.ExportToBitmap(plot.Model))
-                                g.DrawImage(plotImage, new Rectangle(0, j * size.Height, size.Width * 2, size.Height),
-                                    new Rectangle(0, 0, size.Width * 2, size.Height), GraphicsUnit.Pixel);
-                        }
-                    }
-
-                    pageIDX++;
-                }
+                DrawPlot(g, yieldPlot, new Rectangle(0, rows.Length * size.Height, width, size.Height));
             }
 
             return bmp;
+        }
+
+        private static void DrawPlot(Graphics g, PlotView plot, Rectangle cell)
+        {
+            var pngExporter = new PngExporter { Width = cell.Width, Height = cell.Height };
+            using (Bitmap plotImage = pngExporter.ExportToBitmap(plot.Model))
+                g.DrawImage(plotImage, cell, new Rectangle(0, 0, cell.Width, cell.Height), GraphicsUnit.Pixel);
         }
 
         private void BtnShowFingerprintPlots_Click(object sender, EventArgs e)

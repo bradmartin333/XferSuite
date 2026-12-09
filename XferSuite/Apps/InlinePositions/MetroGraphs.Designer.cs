@@ -126,7 +126,6 @@ namespace XferSuite.Apps.InlinePositions
             this.scatterPlot.PanCursor = System.Windows.Forms.Cursors.Hand;
             this.scatterPlot.Size = new System.Drawing.Size(434, 343);
             this.scatterPlot.TabIndex = 1;
-            this.scatterPlot.Tag = "1";
             this.scatterPlot.Text = "Position Scatter Plot";
             this.scatterPlot.ZoomHorizontalCursor = System.Windows.Forms.Cursors.SizeWE;
             this.scatterPlot.ZoomRectangleCursor = System.Windows.Forms.Cursors.SizeNWSE;
@@ -140,7 +139,6 @@ namespace XferSuite.Apps.InlinePositions
             this.errorScatterPlot.PanCursor = System.Windows.Forms.Cursors.Hand;
             this.errorScatterPlot.Size = new System.Drawing.Size(434, 343);
             this.errorScatterPlot.TabIndex = 2;
-            this.errorScatterPlot.Tag = "1";
             this.errorScatterPlot.Text = "Error Scatter Plot";
             this.errorScatterPlot.ZoomHorizontalCursor = System.Windows.Forms.Cursors.SizeWE;
             this.errorScatterPlot.ZoomRectangleCursor = System.Windows.Forms.Cursors.SizeNWSE;
@@ -188,7 +186,6 @@ namespace XferSuite.Apps.InlinePositions
             this.histogramPlotX.PanCursor = System.Windows.Forms.Cursors.Hand;
             this.histogramPlotX.Size = new System.Drawing.Size(416, 343);
             this.histogramPlotX.TabIndex = 0;
-            this.histogramPlotX.Tag = "1";
             this.histogramPlotX.Text = "X Error Histogram";
             this.histogramPlotX.ZoomHorizontalCursor = System.Windows.Forms.Cursors.SizeWE;
             this.histogramPlotX.ZoomRectangleCursor = System.Windows.Forms.Cursors.SizeNWSE;
@@ -202,7 +199,6 @@ namespace XferSuite.Apps.InlinePositions
             this.histogramPlotY.PanCursor = System.Windows.Forms.Cursors.Hand;
             this.histogramPlotY.Size = new System.Drawing.Size(417, 343);
             this.histogramPlotY.TabIndex = 1;
-            this.histogramPlotY.Tag = "1";
             this.histogramPlotY.Text = "Y Error Histogram";
             this.histogramPlotY.ZoomHorizontalCursor = System.Windows.Forms.Cursors.SizeWE;
             this.histogramPlotY.ZoomRectangleCursor = System.Windows.Forms.Cursors.SizeNWSE;
