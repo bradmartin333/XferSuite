@@ -28,6 +28,84 @@ module Stats =
 
     let range (data: float []) = data.Maximum() - data.Minimum()
 
+    /// The 1st and 99th percentiles of the values, or 0, 0 when there are none
+    let private binRange (values: float []) =
+        if values.Length = 0 then
+            0.0, 0.0
+        else
+            Statistics.Quantile(values, 0.01), Statistics.Quantile(values, 0.99)
+
+    /// The bin of bins equal bins from lo to hi that a value is in, with values outside in the end bins
+    let private binOf (lo: float) (hi: float) (bins: int) (x: float) =
+        if hi <= lo then
+            0
+        else
+            int (Math.Floor((x - lo) / (hi - lo) * float bins))
+            |> max 0
+            |> min (bins - 1)
+
+    /// Shannon entropy of the counts, as a fraction of the most that maxBins bins can hold
+    let private normalizedEntropy (maxBins: int) (bins: int []) =
+        if bins.Length = 0 then
+            nan
+        else
+            let n = float bins.Length
+
+            let h =
+                bins
+                |> Array.countBy id
+                |> Array.sumBy (fun (_, count) ->
+                    let p = float count / n
+                    -p * Math.Log p)
+
+            h / Math.Log(float maxBins)
+
+    /// <summary>
+    /// How spread out each group's values are, as the Shannon entropy of its histogram:
+    /// 0 when every value is in one bin, up to 1 when they fill every bin evenly. Every
+    /// group uses the same bins: equal widths from the 1st to the 99th percentile of all
+    /// the values, so the groups can be compared, and one far outlier doesn't squash the
+    /// rest into one bin. Values outside the range count in the end bins, and NaN values
+    /// are left out. A group without values is NaN.
+    /// </summary>
+    /// <param name="bins">The number of bins, at least 2</param>
+    let sharedEntropy (bins: int) (groups: float [] []) =
+        if bins < 2 then
+            invalidArg "bins" "There must be at least 2 bins"
+
+        let groups =
+            groups
+            |> Array.map (Array.filter (Double.IsNaN >> not))
+
+        let lo, hi = binRange (Array.concat groups)
+
+        groups
+        |> Array.map (Array.map (binOf lo hi bins) >> normalizedEntropy bins)
+
+    /// <summary>
+    /// sharedEntropy for pairs of values, such as X and Y errors, with a grid of bins by bins
+    /// cells. A pair with a NaN in it is left out.
+    /// </summary>
+    let sharedEntropy2D (bins: int) (groups: (float [] * float []) []) =
+        if bins < 2 then
+            invalidArg "bins" "There must be at least 2 bins"
+
+        let groups =
+            groups
+            |> Array.map (fun (xs, ys) ->
+                Array.zip xs ys
+                |> Array.filter (fun (x, y) -> not (Double.IsNaN x || Double.IsNaN y)))
+
+        let all = Array.concat groups
+        let xLo, xHi = binRange (Array.map fst all)
+        let yLo, yHi = binRange (Array.map snd all)
+
+        groups
+        |> Array.map (
+            Array.map (fun (x, y) -> binOf xLo xHi bins x * bins + binOf yLo yHi bins y)
+            >> normalizedEntropy (bins * bins)
+        )
+
 module Files =
     /// <summary>
     /// Lines of a text file, read without locking it, so a file that another program
@@ -307,10 +385,6 @@ module Metro =
 
     let data (path: string) = reader path
 
-    /// <summary>Copy each position, so a form can rescore Aln without changing the caller's data</summary>
-    let copyData (data: Position []) =
-        data |> Array.map (fun x -> { x with Aln = x.Aln })
-
     let missingData (data: Position []) =
         data
         |> Array.partition (fun x -> x.Yld = "FAIL" && x.Aln = "NA")
@@ -403,16 +477,19 @@ module Metro =
             else
                 x.Aln <- "PASS"
 
+    /// <returns>
+    /// The positions whose error is within the thresholds (µm) around the offset (mm),
+    /// like rescore's PASS, without changing the positions
+    /// </returns>
+    let within (thresholdX: float) (thresholdY: float) (offsetX: float) (offsetY: float) (data: Position []) =
+        data
+        |> Array.filter (fun x ->
+            Math.Abs(x.XE - offsetX) <= thresholdX / 1e3
+            && Math.Abs(x.YE - offsetY) <= thresholdY / 1e3)
+
     let normErrorRange (data: Position []) (offsetX : float) (offsetY : float) =
         data
         |> Array.map (fun x -> ((x.XE - offsetX) ** 2. + (x.YE - offsetY) ** 2.) ** 0.5)
-
-    ///<returns>Contrived entropy value from position array</returns>
-    let nextMagnitudeEntropy (data: Position [])  (offsetX : float) (offsetY : float) =
-        data
-        |> fun d -> normErrorRange d offsetX offsetY
-        |> Statistics.Entropy
-        |> fun x -> x ** 10.
 
     let applyFilter (filter: string []) (data: Position []) =
         data

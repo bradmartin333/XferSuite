@@ -394,18 +394,20 @@ let ``rescore fails positions outside the threshold around the offset`` () =
     Assert.Equal<string []>([| "PASS"; "PASS"; "FAIL" |], data |> Array.map (fun p -> p.Aln))
 
 [<Fact>]
-let ``copyData keeps the values but not the instances`` () =
+let ``within keeps the positions rescore passes, without changing them`` () =
     let data =
-        [| position 0.0 0.0 0.0015 0.0
-           position 0.0 0.0 0.0025 0.0 |]
+        [| { (position 0.0 0.0 0.0015 0.0) with Num = 1 }
+           { (position 0.0 0.0 0.0025 0.0) with Num = 2 }
+           { (position 0.0 0.0 0.0 -0.0025) with Num = 3 } |]
 
-    let copy = Metro.copyData data
-    Assert.Equal<Metro.Position []>(data, copy)
+    let nums thresholdX offsetX =
+        Metro.within thresholdX 2.0 offsetX 0.0 data
+        |> Array.map (fun p -> p.Num)
 
-    // Rescoring the copy, as Fingerprint and Angleprint do, leaves the original alone
-    Metro.rescore copy 1.0 1.0 0.0 0.0
-    Assert.Equal<string []>([| "PASS"; "PASS" |], data |> Array.map (fun p -> p.Aln))
-    Assert.Equal<string []>([| "FAIL"; "FAIL" |], copy |> Array.map (fun p -> p.Aln))
+    Assert.Equal<int []>([| 1 |], nums 2.0 0.0)
+    Assert.Equal<int []>([| 1; 2 |], nums 2.0 0.001)
+    Assert.Equal<int []>([| 1; 2 |], nums 3.0 0.0)
+    Assert.True(data |> Array.forall (fun p -> p.Aln = "PASS"))
 
 [<Fact>]
 let ``filterData applies every filter in turn`` () =

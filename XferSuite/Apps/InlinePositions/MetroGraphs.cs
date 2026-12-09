@@ -6,7 +6,6 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
-using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using XferHelper;
@@ -133,31 +132,29 @@ namespace XferSuite.Apps.InlinePositions
             { "Source_Contrast", "SContrast" },
         };
 
-        /// <summary>The quality columns the file has, in the order of the Quality tab's buttons</summary>
+        /// <summary>The quality columns the file has</summary>
         private readonly string[] _Quality;
-
-        /// <summary>A button for each of the quality columns, to pick the one the map shows</summary>
-        private readonly List<RadioButton> _QualityButtons = new List<RadioButton>();
 
         public MetroGraphs(string path)
         {
             InitializeComponent();
+            // Each print list entry has two lines of text, and the font grows with display scaling
+            PrintList.ItemHeight = Math.Max(PrintList.ItemHeight, 2 * PrintList.Font.Height + 6);
 
             _Path = path;
             Metro.ReadResult result = Metro.read(_Path);
             _Raw = result.Positions;
             _Quality = result.Quality;
 
-            if (_Quality.Length == 0)
-                tabControl.TabPages.Remove(tabPageQuality);
-            else
-                AddQualityButtons();
+            foreach (string column in _Quality)
+                Field.Items.Add(QualityFilterFields[column]);
+            AddPlotTypeButtons();
 
             _ = InitializeData();
             Utility.ResizeRedraw.Attach(this, () =>
             {
                 MakeScatterPlot();
-                MakeQualityMap();
+                MakePrintPlot();
             });
 
             if (result.Skipped > 0)
@@ -165,36 +162,6 @@ namespace XferSuite.Apps.InlinePositions
                     $"Skipped {result.Skipped} row{(result.Skipped == 1 ? "" : "s")} that could not be read. " +
                     "The file may still be being written, or have damaged rows.",
                     "XferSuite");
-        }
-
-        /// <summary>
-        /// Adds a button for each quality column, spaced evenly across the top of the
-        /// Quality tab, with the first checked, and a filter field for each
-        /// </summary>
-        private void AddQualityButtons()
-        {
-            qualityButtonsPanel.ColumnCount = _Quality.Length;
-            for (int i = 0; i < _Quality.Length; i++)
-            {
-                qualityButtonsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F / _Quality.Length));
-                RadioButton button = new RadioButton()
-                {
-                    Text = _Quality[i].Replace('_', ' '),
-                    AutoSize = true,
-                    Anchor = AnchorStyles.None,
-                    // Checked before the data is plotted, and before the handler is added,
-                    // so this doesn't plot the map early
-                    Checked = i == 0,
-                };
-                button.CheckedChanged += (sender, e) =>
-                {
-                    // Both buttons that change raise this: only redraw for the one checked
-                    if (((RadioButton)sender).Checked) MakeQualityMap();
-                };
-                _QualityButtons.Add(button);
-                qualityButtonsPanel.Controls.Add(button, i, 0);
-                Field.Items.Add(QualityFilterFields[_Quality[i]]);
-            }
         }
 
         private bool InitializeData()
@@ -210,6 +177,7 @@ namespace XferSuite.Apps.InlinePositions
                     _Prints.Add(index);
 
             _RawByPrint = Metro.groupByPrint(_Raw);
+            ResetPrintList();
             MakePlots();
 
             return true;
@@ -224,45 +192,7 @@ namespace XferSuite.Apps.InlinePositions
             MakeErrorPlots();
             MakeSigmaPlots();
             MakeYieldPlot();
-            MakeQualityMap();
-        }
-
-        /// <summary>A wafer map coloured by the quality column whose button is checked</summary>
-        private void MakeQualityMap()
-        {
-            int index = _QualityButtons.FindIndex(b => b.Checked);
-            if (index < 0) return;
-            string column = _Quality[index];
-            string label = column.Replace('_', ' ');
-
-            // Missing positions are left out: the files give them 999 in every column
-            var mapData = Metro.withQuality(column, _Data);
-            Metro.Position[] mapped = mapData.Item1;
-            double[] mapValues = mapData.Item2;
-
-            PlotModel map = new PlotModel() { TitleFontSize = 15 };
-            map.Axes.Add(new LinearColorAxis()
-            {
-                Position = AxisPosition.Right,
-                Palette = OxyPalettes.Viridis(200),
-                Title = label,
-            });
-            ScatterSeries mapSeries = new ScatterSeries()
-            {
-                MarkerType = MarkerType.Circle,
-                MarkerSize = _PointSize,
-                TrackerFormatString = "{1}: {2:0.###}\n{3}: {4:0.###}\n" + label + ": {Value:0.####}",
-            };
-            double[] x = Metro.xPos(mapped);
-            double[] y = Metro.yPos(mapped);
-            for (int i = 0; i < mapped.Length; i++)
-                mapSeries.Points.Add(new ScatterPoint(x[i], y[i], double.NaN, mapValues[i]));
-            map.Series.Add(mapSeries);
-            AddPositionAxes(map, qualityMapPlot);
-            map.Title = mapped.Length == 0
-                ? "No data"
-                : string.Format("Median {0}: {1}", label, Stats.median(mapValues));
-            qualityMapPlot.Model = map;
+            MakePrintPlot();
         }
 
         private void MakeScatterPlot()
@@ -311,6 +241,22 @@ namespace XferSuite.Apps.InlinePositions
         /// </summary>
         private void AddPositionAxes(PlotModel model, PlotView view)
         {
+            var xPositions = Metro.xPos(_Data);
+            var yPositions = Metro.yPos(_Data);
+            // Fall back to a default range when every position is missing or filtered out
+            var xMin = xPositions.Length > 0 ? xPositions.Min() - 1 : -1;
+            var xMax = xPositions.Length > 0 ? xPositions.Max() + 1 : 1;
+            var yMin = yPositions.Length > 0 ? yPositions.Min() - 1 : -1;
+            var yMax = yPositions.Length > 0 ? yPositions.Max() + 1 : 1;
+            AddPositionAxes(model, view, xMin, xMax, yMin, yMax);
+        }
+
+        /// <summary>
+        /// Adds X and Y position axes that show at least the given range, widened in one
+        /// direction so both have the same scale on the plot
+        /// </summary>
+        private static void AddPositionAxes(PlotModel model, PlotView view, double xMin, double xMax, double yMin, double yMax)
+        {
             LinearAxis myXaxis = new LinearAxis()
             {
                 Position = AxisPosition.Bottom,
@@ -332,14 +278,6 @@ namespace XferSuite.Apps.InlinePositions
                 IsPanEnabled = true,
                 Title = "Y Position (mm)"
             };
-
-            var xPositions = Metro.xPos(_Data);
-            var yPositions = Metro.yPos(_Data);
-            // Fall back to a default range when every position is missing or filtered out
-            var xMin = xPositions.Length > 0 ? xPositions.Min() - 1 : -1;
-            var xMax = xPositions.Length > 0 ? xPositions.Max() + 1 : 1;
-            var yMin = yPositions.Length > 0 ? yPositions.Min() - 1 : -1;
-            var yMax = yPositions.Length > 0 ? yPositions.Max() + 1 : 1;
 
             double plotAspectRatio = (double)view.Width / view.Height;
             double dataAspectRatio = (xMax - xMin) / (yMax - yMin);
@@ -804,22 +742,6 @@ namespace XferSuite.Apps.InlinePositions
             var pngExporter = new PngExporter { Width = cell.Width, Height = cell.Height };
             using (Bitmap plotImage = pngExporter.ExportToBitmap(plot.Model))
                 g.DrawImage(plotImage, cell, new Rectangle(0, 0, cell.Width, cell.Height), GraphicsUnit.Pixel);
-        }
-
-        private void BtnShowFingerprintPlots_Click(object sender, EventArgs e)
-        {
-            // Use a copy of the filtered data, because the form rescores Aln
-            Form form = new Fingerprinting(Metro.copyData(_Raw)) { Text = new FileInfo(_Path).Name };
-            form.Activated += MainMenu.Form_Activated;
-            form.Show();
-        }
-
-        private void BtnShowAnglePlots_Click(object sender, EventArgs e)
-        {
-            // Use a copy of the filtered data, because the form rescores Aln
-            Form form = new Angleprinting(Metro.copyData(_Raw)) { Text = new FileInfo(_Path).Name };
-            form.Activated += MainMenu.Form_Activated;
-            form.Show();
         }
 
         private void BtnApplyDataFilters_Click(object sender, EventArgs e)

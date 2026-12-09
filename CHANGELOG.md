@@ -13,10 +13,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Pushes to `master` publish a GitHub release for the new version, with the installer and its SHA-256 attached and the CHANGELOG section as release notes.
 - Each print in the Fingerprint print list now shows its best-fit rotation (µrad) of the placement error, with a small picture.
 - A "Copy Stats" button in the Fingerprint window copies every print's stats, with its region, the file name, the thresholds and whether the median error is removed.
-- Inline Positions has a Quality tab for files with the `Target_Score`, `Target_Contrast`, `Source_Score` and `Source_Contrast` columns. It shows a wafer map coloured by the column chosen with the buttons above it. The data filters can filter on these columns as `TScore`, `TContrast`, `SScore` and `SContrast`. Files without the columns don't show the tab.
+- Inline Positions reads the `Target_Score`, `Target_Contrast`, `Source_Score` and `Source_Contrast` columns when a file has them. The Quality tab can map each of them across the wafer, and the data filters can filter on them as `TScore`, `TContrast`, `SScore` and `SContrast`.
+- A "Colour prints by entropy" option on the Quality tab colours each print by how spread out its values are for the chosen plot, from 0 (all alike) to 1 (spread evenly), with a colour bar. Every print is measured on the same bins, so prints can be compared, and the print list and Copy Stats show each print's value.
 
 ### Changed
 
+- The Fingerprint and Angleprint windows are now one plot on the new Quality tab of Inline Positions, replacing the "Show Fingerprint Plots" and "Show Angleprint Plots" buttons. Buttons above the plot switch between Vectors (Fingerprint), Angle (Angleprint) and the score and contrast columns. The print list, Save Plot and Copy Stats work as they did in the Fingerprint window, and the plot shows the data left after the Inline Positions filters. Their settings are under "Print Plot" in the Inline Positions settings: Vector Magnitude, Angle Magnitude, Print Threshold X and Y, and Remove Median Error. The Angle plot now zooms to the prints picked in the print list, and its thresholds are centred on the median error when it's removed, as in the Vectors plot.
+- The Fingerprint "ShowEntropy", "EntropyLowerBound" and "EntropyUpperBound" settings are removed, replaced by the entropy option on the Quality tab.
 - `RemoveMedianError` now defaults to `True` for Fingerprint plots.
 - `VectorMagnitude` now defaults to 1500 for Fingerprint plots, up from 200.
 - Fingerprint plots now zoom to fit the prints being shown, including the tips of the vectors, so selecting prints in the print list frames just those prints.

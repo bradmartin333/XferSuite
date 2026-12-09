@@ -1,0 +1,552 @@
+﻿using OxyPlot;
+using OxyPlot.Axes;
+using OxyPlot.Series;
+using OxyPlot.WindowsForms;
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+using XferHelper;
+
+namespace XferSuite.Apps.InlinePositions
+{
+    /// <summary>
+    /// The print plot on the Quality tab: placement error vectors, angle error, or a quality
+    /// column across the wafer, for the prints picked in the print list
+    /// </summary>
+    public partial class MetroGraphs
+    {
+        private float _VectorMagnitude = 1500F;
+        [
+            Category("Print Plot"),
+            Description("Value to multiply position error by in the Vectors plot"),
+            DisplayName("Vector Magnitude")
+        ]
+        public float VectorMagnitude
+        {
+            get => _VectorMagnitude;
+            set
+            {
+                _VectorMagnitude = value;
+                MakePrintPlot();
+            }
+        }
+
+        private float _AngleMagnitude = 2F;
+        [
+            Category("Print Plot"),
+            Description("Value to multiply angle error by for the size of the points in the Angle plot"),
+            DisplayName("Angle Magnitude")
+        ]
+        public float AngleMagnitude
+        {
+            get => _AngleMagnitude;
+            set
+            {
+                _AngleMagnitude = value;
+                MakePrintPlot();
+            }
+        }
+
+        private float _PrintThresholdX = 1.5F;
+        [
+            Category("Print Plot"),
+            Description("Positions with placement error greater than this micron value in the X direction, from the median error when it's removed, are left out of the Vectors and Angle plots and the print list stats"),
+            DisplayName("Print Threshold X")
+        ]
+        public float PrintThresholdX
+        {
+            get => _PrintThresholdX;
+            set
+            {
+                _PrintThresholdX = value;
+                MakePrintPlot();
+            }
+        }
+
+        private float _PrintThresholdY = 1.5F;
+        [
+            Category("Print Plot"),
+            Description("Positions with placement error greater than this micron value in the Y direction, from the median error when it's removed, are left out of the Vectors and Angle plots and the print list stats"),
+            DisplayName("Print Threshold Y")
+        ]
+        public float PrintThresholdY
+        {
+            get => _PrintThresholdY;
+            set
+            {
+                _PrintThresholdY = value;
+                MakePrintPlot();
+            }
+        }
+
+        private bool _RemoveMedianError = true;
+        [
+            Category("Print Plot"),
+            Description("Subtract the median placement error from the vectors, and centre the print thresholds on it"),
+            DisplayName("Remove Median Error")
+        ]
+        public bool RemoveMedianError
+        {
+            get => _RemoveMedianError;
+            set
+            {
+                _RemoveMedianError = value;
+                MakePrintPlot();
+            }
+        }
+
+        private const string Vectors = "Vectors";
+        private const string Angle = "Angle";
+
+        /// <summary>Bins for the entropy of one value, such as angle error or a score</summary>
+        private const int EntropyBins = 16;
+
+        /// <summary>Bins along each of X and Y error for the entropy of the vectors</summary>
+        private const int VectorEntropyBins = 8;
+
+        /// <summary>Vectors, Angle and the quality columns, in the order of their buttons</summary>
+        private string[] _PlotTypes;
+        private readonly List<RadioButton> _PlotTypeButtons = new List<RadioButton>();
+
+        /// <summary>Every print is plotted until prints are picked in the print list</summary>
+        private bool _PlotAll = true;
+        private bool _ResettingPrintList;
+
+        /// <summary>Stats of each print, in the order of the print list</summary>
+        private Placement.Summary[] _Summaries;
+        private double _MaxRotation;
+
+        /// <summary>Entropy of each print for the plot type, or null when it isn't shown</summary>
+        private double[] _Entropy;
+
+        private string PlotType
+        {
+            get
+            {
+                int index = _PlotTypeButtons.FindIndex(b => b.Checked);
+                return index < 0 ? null : _PlotTypes[index];
+            }
+        }
+
+        private static string Label(string plotType) => plotType.Replace('_', ' ');
+
+        /// <summary>Adds a button for each plot type, spaced evenly above the plot, with the first checked</summary>
+        private void AddPlotTypeButtons()
+        {
+            _PlotTypes = new[] { Vectors, Angle }.Concat(_Quality).ToArray();
+            qualityButtonsPanel.ColumnCount = _PlotTypes.Length;
+            for (int i = 0; i < _PlotTypes.Length; i++)
+            {
+                qualityButtonsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F / _PlotTypes.Length));
+                RadioButton button = new RadioButton()
+                {
+                    Text = Label(_PlotTypes[i]),
+                    AutoSize = true,
+                    Anchor = AnchorStyles.None,
+                    // Checked before the handler is added, so this doesn't plot early
+                    Checked = i == 0,
+                };
+                button.CheckedChanged += (sender, e) =>
+                {
+                    // Both buttons that change raise this: only redraw for the one checked
+                    if (((RadioButton)sender).Checked) MakePrintPlot();
+                };
+                _PlotTypeButtons.Add(button);
+                qualityButtonsPanel.Controls.Add(button, i, 0);
+            }
+        }
+
+        /// <summary>Lists the prints of the data, with every print plotted</summary>
+        private void ResetPrintList()
+        {
+            _ResettingPrintList = true;
+            PrintList.BeginUpdate();
+            PrintList.Items.Clear();
+            for (int i = 0; i < _Prints.Count; i++)
+                PrintList.Items.Add(string.Format("{0}: {1}", i + 1, _Prints[i]));
+            PrintList.EndUpdate();
+            _ResettingPrintList = false;
+            _PlotAll = true;
+        }
+
+        private void PrintList_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (_ResettingPrintList) return;
+            _PlotAll = false;
+            MakePrintPlot();
+        }
+
+        private void PrintList_DoubleClick(object sender, EventArgs e)
+        {
+            _PlotAll = true;
+            MakePrintPlot();
+        }
+
+        private void ChkEntropy_CheckedChanged(object sender, EventArgs e) => MakePrintPlot();
+
+        private void MakePrintPlot()
+        {
+            string type = PlotType;
+            if (type == null || _Data == null) return;
+
+            double xErrorMedian = 0;
+            double yErrorMedian = 0;
+            if (RemoveMedianError && _Data.Length > 0)
+            {
+                xErrorMedian = Metro.xErrorMedian(_Data);
+                yErrorMedian = Metro.yErrorMedian(_Data);
+            }
+
+            // Vectors, Angle and the stats use the positions within the print thresholds.
+            // A quality column shows every placed position with a value; missing positions
+            // are left out, as the files give them 999 in every column.
+            Metro.Position[] passing = Metro.within(PrintThresholdX, PrintThresholdY, xErrorMedian, yErrorMedian, _Data);
+            UpdateStats(Metro.groupByPrint(passing));
+
+            bool isQuality = type != Vectors && type != Angle;
+            Metro.Position[] source = isQuality ? Metro.withQuality(type, _Data).Item1 : passing;
+            IDictionary<string, Metro.Position[]> sourceByPrint = Metro.groupByPrint(source);
+            Metro.Position[][] printData = _Prints.Select(p => Metro.printFrom(sourceByPrint, p)).ToArray();
+
+            // Every print's entropy, not just the shown ones', so a value doesn't change with the selection
+            _Entropy = chkEntropy.Checked ? PrintEntropy(type, printData, xErrorMedian, yErrorMedian) : null;
+            PrintList.Invalidate();
+
+            List<int> shown = _PlotAll
+                ? Enumerable.Range(0, _Prints.Count).ToList()
+                : PrintList.SelectedIndices.Cast<int>().ToList();
+
+            PlotModel model = new PlotModel() { TitleFontSize = 15 };
+            OxyPalette palette = OxyPalettes.Viridis(200);
+            double entropyMin = 0, entropyMax = 1;
+            if (_Entropy != null)
+            {
+                double[] values = shown.Select(i => _Entropy[i]).Where(v => !double.IsNaN(v)).ToArray();
+                if (values.Length > 0)
+                {
+                    entropyMin = values.Min();
+                    entropyMax = values.Max();
+                }
+                // A colour bar needs a range, even when every print has the same entropy
+                if (entropyMax - entropyMin < 1e-6)
+                {
+                    entropyMin -= 0.005;
+                    entropyMax += 0.005;
+                }
+                model.Axes.Add(new LinearColorAxis()
+                {
+                    Position = AxisPosition.Right,
+                    Palette = palette,
+                    Title = "Entropy",
+                    Minimum = entropyMin,
+                    Maximum = entropyMax,
+                });
+            }
+
+            OxyColor EntropyColor(int print) => PaletteColor(palette, _Entropy[print], entropyMin, entropyMax);
+            string EntropyLine(int print) => _Entropy == null ? "" : Environment.NewLine + "Entropy: " + StatsTable.Format(_Entropy[print], "F3");
+
+            if (type == Vectors)
+            {
+                // One series for every arrow instead of one per arrow, so large prints draw quickly
+                ArrowSeries arrows = new ArrowSeries() { LineStyle = LineStyle.Solid, StrokeThickness = 2 };
+                foreach (int idx in shown)
+                {
+                    double[] normError = Metro.normErrorRange(printData[idx], xErrorMedian, yErrorMedian);
+                    if (normError.Length == 0) continue;
+                    double min = normError.Min();
+                    double max = normError.Max();
+                    for (int i = 0; i < printData[idx].Length; i++)
+                    {
+                        OxyColor color = _Entropy != null
+                            ? EntropyColor(idx)
+                            : ErrorColor(normError[i], min, max);
+                        PlotVector(arrows, printData[idx][i], color, xErrorMedian, yErrorMedian,
+                            PrintList.Items[idx] + EntropyLine(idx));
+                    }
+                }
+                model.Series.Add(arrows);
+            }
+            else if (type == Angle)
+            {
+                // One series for every point instead of one per point, so large prints draw quickly
+                MarkerSeries markers = new MarkerSeries();
+                foreach (int idx in shown)
+                    foreach (Metro.Position pos in printData[idx])
+                        markers.AddMarker(pos.X, pos.Y, AngleMagnitude * Math.Abs(pos.AE),
+                            _Entropy != null ? EntropyColor(idx) : pos.AE > 0 ? OxyColors.Blue : OxyColors.Red,
+                            PrintList.Items[idx] + Environment.NewLine +
+                            "Angle Error: " + Math.Round(pos.AE, 6) + EntropyLine(idx));
+                model.Series.Add(markers);
+            }
+            else
+            {
+                string label = Label(type);
+                if (_Entropy == null)
+                    model.Axes.Add(new LinearColorAxis()
+                    {
+                        Position = AxisPosition.Right,
+                        Palette = palette,
+                        Title = label,
+                    });
+                ScatterSeries scatter = new ScatterSeries()
+                {
+                    MarkerType = MarkerType.Circle,
+                    MarkerSize = _PointSize,
+                    TrackerFormatString = "{1}: {2:0.###}\n{3}: {4:0.###}\n{Tag}",
+                };
+                foreach (int idx in shown)
+                    foreach (Metro.Position pos in printData[idx])
+                    {
+                        double value = Metro.quality(type, pos);
+                        scatter.Points.Add(new ScatterPoint(pos.X, pos.Y, double.NaN, _Entropy != null ? _Entropy[idx] : value)
+                        {
+                            Tag = PrintList.Items[idx] + Environment.NewLine +
+                                label + ": " + value.ToString("0.####") + EntropyLine(idx),
+                        });
+                    }
+                model.Series.Add(scatter);
+
+                double[] values = shown.SelectMany(i => printData[i]).Select(p => Metro.quality(type, p)).ToArray();
+                model.Title = values.Length == 0
+                    ? "No data"
+                    : string.Format("Median {0}: {1}", label, Stats.median(values));
+            }
+
+            // Fit the view to the prints being shown, including the tips of any vectors
+            Metro.Position[] shownData = shown.SelectMany(i => printData[i]).ToArray();
+            IEnumerable<double> xPositions = shownData.Select(p => p.X);
+            IEnumerable<double> yPositions = shownData.Select(p => p.Y);
+            if (type == Vectors)
+            {
+                xPositions = xPositions.Concat(shownData.Select(p => p.X + (p.XE - xErrorMedian) * VectorMagnitude));
+                yPositions = yPositions.Concat(shownData.Select(p => p.Y + (p.YE - yErrorMedian) * VectorMagnitude));
+            }
+            FitRange(xPositions.ToArray(), yPositions.ToArray(), out double xMin, out double xMax, out double yMin, out double yMax);
+            AddPositionAxes(model, printPlot, xMin, xMax, yMin, yMax);
+
+            printPlot.Model = model;
+        }
+
+        /// <summary>
+        /// How spread out each print's values are for the plot type, from 0 (all alike) to 1
+        /// (spread evenly). Every print shares the same bins, so prints can be compared.
+        /// Vectors use the X and Y errors together, after removing the median error.
+        /// </summary>
+        private static double[] PrintEntropy(string type, Metro.Position[][] printData, double xErrorMedian, double yErrorMedian)
+        {
+            if (type == Vectors)
+                return Stats.sharedEntropy2D(VectorEntropyBins, printData
+                    .Select(d => Tuple.Create(
+                        d.Select(p => p.XE - xErrorMedian).ToArray(),
+                        d.Select(p => p.YE - yErrorMedian).ToArray()))
+                    .ToArray());
+            if (type == Angle)
+                return Stats.sharedEntropy(EntropyBins, printData.Select(d => d.Select(p => p.AE).ToArray()).ToArray());
+            return Stats.sharedEntropy(EntropyBins, printData.Select(d => d.Select(p => Metro.quality(type, p)).ToArray()).ToArray());
+        }
+
+        /// <summary>
+        /// The smallest range around the given positions, with a small margin. Falls back to
+        /// a default range when nothing is shown, such as when every position is filtered out.
+        /// </summary>
+        private static void FitRange(double[] x, double[] y, out double xMin, out double xMax, out double yMin, out double yMax)
+        {
+            if (x.Length == 0 || y.Length == 0)
+            {
+                xMin = yMin = -1;
+                xMax = yMax = 1;
+                return;
+            }
+            xMin = x.Min(); xMax = x.Max();
+            yMin = y.Min(); yMax = y.Max();
+            double margin = Math.Max(0.1, 0.03 * Math.Max(xMax - xMin, yMax - yMin));
+            xMin -= margin; xMax += margin;
+            yMin -= margin; yMax += margin;
+        }
+
+        /// <summary>Summarises the passing positions of every print for the print list</summary>
+        private void UpdateStats(IDictionary<string, Metro.Position[]> passingByPrint)
+        {
+            _Summaries = _Prints.Select(p => Placement.summarize(Metro.printFrom(passingByPrint, p))).ToArray();
+            _MaxRotation = StatsTable.MaxAbs(_Summaries.Select(s => s.Rotation));
+            PrintList.Invalidate();
+        }
+
+        /// <summary>Draws each print with a picture of its rotation, and the value</summary>
+        private void PrintList_DrawItem(object sender, DrawItemEventArgs e)
+        {
+            if (e.Index < 0) return;
+            e.DrawBackground();
+            bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+            Rectangle glyph = new Rectangle(e.Bounds.X + 2, e.Bounds.Y + 2, e.Bounds.Height - 4, e.Bounds.Height - 4);
+            string label = PrintList.Items[e.Index].ToString();
+
+            if (_Summaries != null && e.Index < _Summaries.Length)
+            {
+                Placement.Summary s = _Summaries[e.Index];
+                string stats = StatsTable.Format(s.Rotation, "F1") + " µrad";
+                if (_Entropy != null && e.Index < _Entropy.Length)
+                    stats += "   Entropy " + StatsTable.Format(_Entropy[e.Index], "F3");
+                Point text = new Point(glyph.Right + 4, e.Bounds.Y + (e.Bounds.Height - 2 * e.Font.Height) / 2);
+                PrintGlyph.Draw(e.Graphics, glyph, s.Rotation, _MaxRotation, e.ForeColor, selected);
+                PrintGlyph.DrawLines(e.Graphics, e.Font, e.ForeColor, text, label, stats);
+            }
+            else
+            {
+                Point text = new Point(glyph.Right + 4, e.Bounds.Y + (e.Bounds.Height - e.Font.Height) / 2);
+                PrintGlyph.DrawLines(e.Graphics, e.Font, e.ForeColor, text, label);
+            }
+            e.DrawFocusRectangle();
+        }
+
+        private void BtnCopyStats_Click(object sender, EventArgs e)
+        {
+            if (_Summaries == null) return;
+            List<string> headers = new List<string> { "Print", "Region (RR, RC, R, C)", "Rotation (µrad)", "Major Axis (°)" };
+            if (_Entropy != null) headers.Add("Entropy (" + Label(PlotType) + ")");
+
+            StatsTable.CopyToClipboard(
+                new string[]
+                {
+                    "File\t" + Text,
+                    "Print Threshold X (µm)\t" + PrintThresholdX,
+                    "Print Threshold Y (µm)\t" + PrintThresholdY,
+                    "Remove Median Error\t" + RemoveMedianError,
+                },
+                headers.ToArray(),
+                _Summaries.Select((s, i) =>
+                {
+                    List<string> row = new List<string>
+                    {
+                        (i + 1).ToString(),
+                        _Prints[i],
+                        StatsTable.Format(s.Rotation, "F1"),
+                        StatsTable.Format(s.MajorAxisAngle, "F1"),
+                    };
+                    if (_Entropy != null) row.Add(StatsTable.Format(_Entropy[i], "F3"));
+                    return row.ToArray();
+                }));
+        }
+
+        private void BtnSavePlot_Click(object sender, EventArgs e)
+        {
+            string type = PlotType;
+            if (type == null || printPlot.Model == null) return;
+            string name = type == Vectors ? "Fingerprint" : type == Angle ? "Angleprint" : type.Replace("_", "");
+            if (_Entropy != null) name += "Entropy";
+
+            using (SaveFileDialog saveFileDialog = new SaveFileDialog())
+            {
+                saveFileDialog.RestoreDirectory = true;
+                saveFileDialog.Title = "Export Plot";
+                saveFileDialog.DefaultExt = ".png";
+                saveFileDialog.Filter = "png file (*.png)|*.png";
+                saveFileDialog.FileName = Text.Replace(".txt", name);
+                if (saveFileDialog.ShowDialog() == DialogResult.OK)
+                {
+                    using (Bitmap bmp = new Bitmap(printPlot.Width, printPlot.Height))
+                    {
+                        using (Graphics g = Graphics.FromImage(bmp))
+                        {
+                            g.FillRectangle(Brushes.White, new Rectangle(Point.Empty, bmp.Size));
+                            DrawPlot(g, printPlot, new Rectangle(Point.Empty, bmp.Size));
+                        }
+                        bmp.Save(saveFileDialog.FileName);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Adds the arrow for one position</summary>
+        private void PlotVector(ArrowSeries arrows, Metro.Position vector, OxyColor color,
+            double xErrorMedian, double yErrorMedian, string info)
+        {
+            double adjusted_xe = (vector.XE - xErrorMedian) * VectorMagnitude;
+            double adjusted_ye = (vector.YE - yErrorMedian) * VectorMagnitude;
+
+            var fromP = new DataPoint(vector.X, vector.Y);
+            var toP = new DataPoint(vector.X + adjusted_xe, vector.Y + adjusted_ye);
+
+            double radius = Math.Max(Math.Abs(adjusted_xe), Math.Abs(adjusted_ye)) / 3;
+            double angle = Math.Atan2(toP.Y - fromP.Y, toP.X - fromP.X);
+            double arrowheadAngle = 150 * Math.PI / 180;
+            DataPoint arrowheadA = new DataPoint(
+                toP.X + radius * Math.Cos(angle - arrowheadAngle),
+                toP.Y + radius * Math.Sin(angle - arrowheadAngle)
+            );
+            DataPoint arrowheadB = new DataPoint(
+                toP.X + radius * Math.Cos(angle + arrowheadAngle),
+                toP.Y + radius * Math.Sin(angle + arrowheadAngle)
+            );
+
+            arrows.AddArrow(fromP, toP, arrowheadA, arrowheadB, color,
+                info + Environment.NewLine + "Error: (" + vector.XE + ", " + vector.YE + ")");
+        }
+
+        /// <summary>The colour of a palette for a value between min and max, or grey for NaN</summary>
+        private static OxyColor PaletteColor(OxyPalette palette, double value, double min, double max)
+        {
+            if (double.IsNaN(value)) return OxyColors.Gray;
+            double t = max > min ? (value - min) / (max - min) : 0.5;
+            int index = (int)Math.Round(t * (palette.Colors.Count - 1));
+            return palette.Colors[Math.Max(0, Math.Min(palette.Colors.Count - 1, index))];
+        }
+
+        /// <summary>A vector's colour by its error, relative to the smallest and largest in its print</summary>
+        private static OxyColor ErrorColor(double error, double min, double max)
+        {
+            Color color = Lux2Color((error - max) / (max - min));
+            return OxyColor.FromRgb(color.R, color.G, color.B);
+        }
+
+        private static Color Lux2Color(double lux)
+        {
+            lux = Math.Abs(lux);
+            double r = 0.5;
+            double g = 0.5;
+            double b = 0.5;
+            double v = 0.75;
+            double m = 1 - v;
+            double sv = (v - m) / v;
+            lux *= 4.0;
+            int sextant = (int)lux;
+            double fract = lux - sextant;
+            double vsf = v * sv * fract;
+            double mid1 = m + vsf;
+            double mid2 = v - vsf;
+            switch (sextant)
+            {
+                case 0:
+                    r = v;
+                    g = mid1;
+                    b = m;
+                    break;
+                case 1:
+                    r = mid2;
+                    g = v;
+                    b = m;
+                    break;
+                case 2:
+                    r = m;
+                    g = v;
+                    b = mid1;
+                    break;
+                case 3:
+                    r = m;
+                    g = mid2;
+                    b = v;
+                    break;
+                case 4:
+                    r = mid1;
+                    g = m;
+                    b = v;
+                    break;
+            }
+            return Color.FromArgb(255, Convert.ToByte(r * 255.0f), Convert.ToByte(g * 255.0f), Convert.ToByte(b * 255.0f));
+        }
+    }
+}
