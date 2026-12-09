@@ -1,5 +1,6 @@
 module XferHelper.Tests.MetroTests
 
+open System
 open Xunit
 open XferHelper
 open XferHelper.Tests.TestData
@@ -76,6 +77,80 @@ let ``read skips and counts rows that can't be parsed`` () =
         // NaN always parsed, so its row is kept as before
         Assert.True(System.Double.IsNaN result.Positions.[1].AE)
         Assert.Equal(5, (Metro.reader path).Length))
+
+[<Fact>]
+let ``read skips rows with too few columns in either format`` () =
+    let normal = normalRows.[0]
+    let single = singleRows.[0]
+
+    withFile [ Metro.CSVschema; "1\t2\t3"; normal; "1" ] (fun path ->
+        let result = Metro.read path
+        Assert.Equal(2, result.Skipped)
+        Assert.Equal(1, result.Positions.Length))
+
+    // A normal row in a single-format file has enough columns, but a single row
+    // missing its last column doesn't
+    withFile [ Metro.CSVschemaSingle; single; single.Substring(0, single.LastIndexOf('\t')) ] (fun path ->
+        let result = Metro.read path
+        Assert.Equal(1, result.Skipped)
+        Assert.Equal(1, result.Positions.Length))
+
+[<Fact>]
+let ``read keeps every row before a truncated last row`` () =
+    // The printer is still writing the last line, so it stops mid-value
+    let last = normalRows.[2]
+    let cut = last.Substring(0, last.Length - 4)
+
+    withFile ([ Metro.CSVschema ] @ normalRows.[0..1] @ [ cut ]) (fun path ->
+        let result = Metro.read path
+        Assert.Equal(1, result.Skipped)
+        Assert.Equal<int []>([| 1; 2 |], result.Positions |> Array.map (fun p -> p.Num)))
+
+[<Fact>]
+let ``read skips rows with a non-numeric value in any number column`` () =
+    // Columns 0 (trial) and 12-13 (yield, alignment) aren't parsed as numbers
+    let good = normalRows.[0].Split('\t')
+
+    for i in [ 1 .. 11 ] @ [ 14 ] do
+        let row = Array.copy good
+        row.[i] <- "x"
+
+        withFile [ Metro.CSVschema; String.Join("\t", row) ] (fun path ->
+            let result = Metro.read path
+            Assert.True((1 = result.Skipped), sprintf "column %d" i))
+
+[<Fact>]
+let ``verify and read accept a header after a byte order mark`` () =
+    let path = tempFile []
+
+    try
+        IO.File.WriteAllLines(path, Metro.CSVschemaSingle :: singleRows, Text.UTF8Encoding(true))
+        Assert.Equal(2, Metro.verify path)
+        let result = Metro.read path
+        Assert.Equal(0, result.Skipped)
+        Assert.Equal((8, 9), (result.Positions.[1].SR, result.Positions.[1].SC))
+    finally
+        IO.File.Delete path
+
+[<Fact>]
+let ``verify and read accept LF and CRLF line endings`` () =
+    for newline in [ "\n"; "\r\n" ] do
+        let path = tempFile []
+
+        try
+            IO.File.WriteAllText(path, String.Join(newline, Metro.CSVschema :: normalRows) + newline)
+            Assert.Equal(1, Metro.verify path)
+            Assert.Equal(3, (Metro.read path).Positions.Length)
+        finally
+            IO.File.Delete path
+
+[<Fact>]
+let ``verify rejects a header with trailing whitespace`` () =
+    // Headers are compared exactly, so the file isn't opened
+    let row = normalRows.[0]
+    withFile [ Metro.CSVschema + " "; row ] (fun p -> Assert.Equal(3, Metro.verify p))
+    withFile [ Metro.CSVschema + "\t"; row ] (fun p -> Assert.Equal(3, Metro.verify p))
+    withFile [ Metro.CSVschemaSingle + " "; row ] (fun p -> Assert.Equal(3, Metro.verify p))
 
 [<Fact>]
 let ``read counts nothing as skipped in a clean or header-only file`` () =
@@ -177,3 +252,69 @@ let ``filterData applies every filter in turn`` () =
         let filters = [| [| "X"; ">="; "11" |]; [| "C"; "=="; "6" |]; [| "YE"; "<"; "0.001" |] |]
         let result = Metro.filterData filters data
         Assert.Equal<int []>([| 3 |], result |> Array.map (fun p -> p.Num)))
+
+/// Positions 1, 2 and 3 with every filterable field set to their own number
+let filterable =
+    [| for n in 1 .. 3 ->
+           let v = float n
+
+           { (position v v v v) with
+               Num = n
+               RR = n
+               RC = n
+               R = n
+               C = n
+               SR = n
+               SC = n
+               AE = v } |]
+
+[<Theory>]
+[<InlineData("Num")>]
+[<InlineData("X")>]
+[<InlineData("Y")>]
+[<InlineData("RR")>]
+[<InlineData("RC")>]
+[<InlineData("R")>]
+[<InlineData("C")>]
+[<InlineData("SR")>]
+[<InlineData("SC")>]
+[<InlineData("XE")>]
+[<InlineData("YE")>]
+[<InlineData("AE")>]
+let ``applyFilter compares each field with every operator`` (field: string) =
+    let nums op =
+        Metro.applyFilter [| field; op; "2" |] filterable
+        |> Array.map (fun p -> p.Num)
+
+    Assert.Equal<int []>([| 1 |], nums "<")
+    Assert.Equal<int []>([| 3 |], nums ">")
+    Assert.Equal<int []>([| 1; 2 |], nums "<=")
+    Assert.Equal<int []>([| 2; 3 |], nums ">=")
+    Assert.Equal<int []>([| 2 |], nums "==")
+    Assert.Equal<int []>([| 1; 3 |], nums "!=")
+
+[<Fact>]
+let ``applyFilter reads decimal and negative numbers`` () =
+    let data =
+        [| { (position 0.0 0.0 -0.0015 0.0) with Num = 1 }
+           { (position 0.0 0.0 0.0005 0.0) with Num = 2 } |]
+
+    let nums filter =
+        Metro.applyFilter filter data
+        |> Array.map (fun p -> p.Num)
+
+    Assert.Equal<int []>([| 1 |], nums [| "XE"; "<"; "-0.001" |])
+    Assert.Equal<int []>([| 2 |], nums [| "XE"; ">="; "5e-4" |])
+
+[<Fact>]
+let ``applyFilter throws on a number that isn't one`` () =
+    // MetroGraphs catches this to tell the user the filter is invalid
+    Assert.Throws<FormatException>(fun () -> Metro.applyFilter [| "X"; "<"; "abc" |] filterable |> ignore)
+    |> ignore
+
+    Assert.Throws<FormatException>(fun () -> Metro.applyFilter [| "X"; "<"; "" |] filterable |> ignore)
+    |> ignore
+
+[<Fact>]
+let ``applyFilter with no data never reads the number`` () =
+    Assert.Empty(Metro.applyFilter [| "X"; "<"; "abc" |] [||])

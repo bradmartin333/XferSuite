@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- An `XferHelper.Tests` project with unit tests for the `Stats`, `Metro` and `Placement` functions. It includes a regression test for the bug where a single-format file changed how later files were parsed. CI runs the tests on every push and pull request.
+- An `XferHelper.Tests` project with unit tests for the `Stats`, `Metro` and `Placement` functions. It includes a regression test for the bug where a single-format file changed how later files were parsed. The tests also cover malformed and truncated rows, header variants (a byte order mark, line endings, trailing whitespace), every Inline Positions filter field and operator, `Stats` on empty and single-value data, and `Placement` on positions along one line. CI runs the tests on every push and pull request.
 - `scripts/Set-Version.ps1` sets the version everywhere it is defined and starts its CHANGELOG section. CI fails if the versions disagree, or, for `master`, if the version isn't newer than the latest release or has no CHANGELOG section.
 - Pushes to `master` publish a GitHub release for the new version, with the installer and its SHA-256 attached and the CHANGELOG section as release notes.
 - Each print in the Fingerprint print list now shows its best-fit rotation (µrad) of the placement error, with a small picture.

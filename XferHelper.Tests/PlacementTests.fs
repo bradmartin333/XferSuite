@@ -50,6 +50,42 @@ let ``major axis follows the direction of the error spread`` () =
     Assert.Equal(30.0, (Placement.summarize data).MajorAxisAngle, 6)
 
 [<Fact>]
+let ``recovers a rotation from positions on one line`` () =
+    // A single row of positions along X still shows rotation as a Y error gradient
+    let theta = 25e-6
+
+    let data =
+        [| for i in -2 .. 2 ->
+               let dx = float i * 10.0
+               position (100.0 + dx) 50.0 0.002 (theta * dx - 0.001) |]
+
+    Assert.Equal(25.0, (Placement.summarize data).Rotation, 6)
+
+    // The same along a diagonal line
+    let diagonal =
+        [| for i in -2 .. 2 ->
+               let d = float i * 10.0
+               position (100.0 + d) (50.0 + d) (-theta * d) (theta * d) |]
+
+    Assert.Equal(25.0, (Placement.summarize diagonal).Rotation, 6)
+
+[<Fact>]
+let ``positions at one point have no rotation but keep a major axis`` () =
+    let data =
+        [| position 5.0 5.0 0.001 0.001
+           position 5.0 5.0 -0.001 -0.001
+           position 5.0 5.0 0.002 0.002 |]
+
+    let s = Placement.summarize data
+    Assert.True(Double.IsNaN s.Rotation)
+    Assert.Equal(45.0, s.MajorAxisAngle, 6)
+
+[<Fact>]
+let ``no major axis when every error is the same`` () =
+    let data = grid |> Array.map (fun (x, y) -> position x y 0.002 -0.001)
+    Assert.True(Double.IsNaN (Placement.summarize data).MajorAxisAngle)
+
+[<Fact>]
 let ``no major axis when the spread is the same in every direction`` () =
     let data =
         [| position 0.0 0.0 0.001 0.0

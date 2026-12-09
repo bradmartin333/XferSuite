@@ -42,3 +42,32 @@ let ``summary gives min, quartiles, median and max`` () =
     Assert.Equal(1.0, s.[0])
     Assert.Equal(3.0, s.[2])
     Assert.Equal(10.0, s.[4])
+
+let isNaN (x: float) = System.Double.IsNaN x
+
+// The plots show these values in titles and use them for the 3 sigma bars, and
+// catch the exception when the normal distribution can't be drawn
+
+[<Fact>]
+let ``empty data gives NaN`` () =
+    let empty: float [] = [||]
+    Assert.True(isNaN (Stats.mean empty))
+    Assert.True(isNaN (Stats.median empty))
+    Assert.True(isNaN (Stats.stdDev empty))
+    Assert.True(isNaN (Stats.threeSig empty))
+    Assert.True(isNaN (Stats.range empty))
+    Assert.True(Stats.summary empty |> Array.forall isNaN)
+
+[<Fact>]
+let ``a single value has a mean and median but no spread`` () =
+    let one = [| 2.5 |]
+    Assert.Equal(2.5, Stats.mean one)
+    Assert.Equal(2.5, Stats.median one)
+    Assert.Equal(0.0, Stats.range one)
+    Assert.True(isNaN (Stats.stdDev one))
+    Assert.True(isNaN (Stats.threeSig one))
+
+[<Fact>]
+let ``normal density throws without a spread`` () =
+    Assert.ThrowsAny<exn>(fun () -> Stats.normVal [| 2.5 |] 2.5 |> ignore) |> ignore
+    Assert.ThrowsAny<exn>(fun () -> Stats.normDensities [||] [| 0.0 |] |> ignore) |> ignore
