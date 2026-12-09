@@ -51,3 +51,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Clicking "Click here to update" no longer runs another update check after the installer has been launched and the app is closing.
 - The main menu no longer freezes at startup while checking for updates on a slow or offline network. The check now runs in the background.
 - Saving Inline Positions, Fingerprint and Angleprint plots no longer leaks image memory.
+- Fingerprint and Angleprint now show only the data left after the filters applied in Inline Positions, instead of every print in the file. Their print list and Copy Stats match the filtered data too.

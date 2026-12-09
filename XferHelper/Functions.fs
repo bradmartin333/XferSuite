@@ -160,6 +160,10 @@ module Metro =
 
     let data (path: string) = reader path
 
+    /// <summary>Copy each position, so a form can change PrintNum or Aln without changing the caller's data</summary>
+    let copyData (data: Position []) =
+        data |> Array.map (fun x -> { x with PrintNum = x.PrintNum })
+
     let missingData (data: Position []) =
         data
         |> Array.partition (fun x -> x.Yld = " FAIL " && x.Aln = " NA ")

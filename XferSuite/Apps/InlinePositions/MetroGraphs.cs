@@ -733,14 +733,16 @@ namespace XferSuite.Apps.InlinePositions
 
         private void BtnShowFingerprintPlots_Click(object sender, EventArgs e)
         {
-            Form form = new Fingerprinting(Metro.data(_Path)) { Text = new FileInfo(_Path).Name };
+            // Use a copy of the filtered data, because the form rewrites PrintNum and Aln
+            Form form = new Fingerprinting(Metro.copyData(_Raw)) { Text = new FileInfo(_Path).Name };
             form.Activated += MainMenu.Form_Activated;
             form.Show();
         }
 
         private void BtnShowAnglePlots_Click(object sender, EventArgs e)
         {
-            Form form = new Angleprinting(Metro.data(_Path)) { Text = new FileInfo(_Path).Name };
+            // Use a copy of the filtered data, because the form rewrites PrintNum and Aln
+            Form form = new Angleprinting(Metro.copyData(_Raw)) { Text = new FileInfo(_Path).Name };
             form.Activated += MainMenu.Form_Activated;
             form.Show();
         }
