@@ -6,7 +6,7 @@ using System.Collections.Generic;
 namespace XferSuite.Apps.InlinePositions
 {
     /// <summary>
-    /// Many arrows, each with its own colour, as one series. One series for thousands of arrows
+    /// Many arrows, each with its own color, as one series. One series for thousands of arrows
     /// renders and hit-tests far faster than one series per arrow. Arrows are drawn in the order
     /// they were added, and the tracker shows the text of the arrow under the mouse.
     /// </summary>
@@ -65,7 +65,7 @@ namespace XferSuite.Apps.InlinePositions
     }
 
     /// <summary>
-    /// Many circle markers, each with its own colour and size, as one series. Markers are drawn
+    /// Many circle markers, each with its own color and size, as one series. Markers are drawn
     /// in the order they were added, and the tracker shows the text of the marker under the mouse.
     /// </summary>
     internal class MarkerSeries : ScatterSeries

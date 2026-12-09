@@ -85,7 +85,7 @@ namespace XferSuite.Apps.InlinePositions
         private bool _RemoveMedianError = true;
         [
             Category("Print Plot"),
-            Description("Subtract the median placement error from the vectors, and centre the print thresholds on it"),
+            Description("Subtract the median placement error from the vectors, and center the print thresholds on it"),
             DisplayName("Remove Median Error")
         ]
         public bool RemoveMedianError
@@ -207,7 +207,7 @@ namespace XferSuite.Apps.InlinePositions
                     entropyMin = values.Min();
                     entropyMax = values.Max();
                 }
-                // A colour bar needs a range, even when every print has the same entropy
+                // A color bar needs a range, even when every print has the same entropy
                 if (entropyMax - entropyMin < 1e-6)
                 {
                     entropyMin -= 0.005;
@@ -464,7 +464,7 @@ namespace XferSuite.Apps.InlinePositions
                 info + Environment.NewLine + "Error: (" + vector.XE + ", " + vector.YE + ")");
         }
 
-        /// <summary>The colour of a palette for a value between min and max, or grey for NaN</summary>
+        /// <summary>The color of a palette for a value between min and max, or gray for NaN</summary>
         private static OxyColor PaletteColor(OxyPalette palette, double value, double min, double max)
         {
             if (double.IsNaN(value)) return OxyColors.Gray;
@@ -473,7 +473,7 @@ namespace XferSuite.Apps.InlinePositions
             return palette.Colors[Math.Max(0, Math.Min(palette.Colors.Count - 1, index))];
         }
 
-        /// <summary>A vector's colour by its error, relative to the smallest and largest in its print</summary>
+        /// <summary>A vector's color by its error, relative to the smallest and largest in its print</summary>
         private static OxyColor ErrorColor(double error, double min, double max)
         {
             Color color = Lux2Color((error - max) / (max - min));

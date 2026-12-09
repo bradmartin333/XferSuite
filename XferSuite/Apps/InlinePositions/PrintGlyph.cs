@@ -30,7 +30,7 @@ namespace XferSuite.Apps.InlinePositions
             Color faint = selected ? fore : Color.FromArgb(160, 160, 160);
 
             // Nominal print, smaller than the solid outline so the two don't overlap, with
-            // horizontal and vertical lines through the centre to judge the turn against
+            // horizontal and vertical lines through the center to judge the turn against
             float inner = half * 0.65f;
             using (Pen nominal = new Pen(faint) { DashStyle = DashStyle.Dash })
             {

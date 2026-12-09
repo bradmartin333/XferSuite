@@ -19,7 +19,7 @@ let ``fewer than two positions give NaN`` () =
 
 [<Fact>]
 let ``recovers a pure rotation in µrad`` () =
-    // Counter-clockwise rotation of 25 µrad about the grid centre, plus an offset
+    // Counter-clockwise rotation of 25 µrad about the grid center, plus an offset
     let theta = 25e-6
 
     let data =

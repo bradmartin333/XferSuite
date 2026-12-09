@@ -392,7 +392,7 @@ namespace XferSuite.Apps.InlinePositions
             this.chkEntropy.Name = "chkEntropy";
             this.chkEntropy.Size = new System.Drawing.Size(130, 17);
             this.chkEntropy.TabIndex = 0;
-            this.chkEntropy.Text = "Colour prints by entropy";
+            this.chkEntropy.Text = "Color prints by entropy";
             this.chkEntropy.UseVisualStyleBackColor = true;
             this.chkEntropy.CheckedChanged += new System.EventHandler(this.ChkEntropy_CheckedChanged);
             //
