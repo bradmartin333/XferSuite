@@ -110,9 +110,12 @@ namespace XferSuite.Apps.InlinePositions
         /// <summary>Vectors, Angle and the quality columns, in the order of the plot type list</summary>
         private string[] _PlotTypes;
 
-        /// <summary>Every print is plotted until prints are picked in the print list</summary>
-        private bool _PlotAll = true;
         private bool _ResettingPrintList;
+
+        /// <summary>The print list's selection before the click in progress, as the list changes it first</summary>
+        private int[] _SelectionBeforeClick = new int[0];
+        private bool _Clicking;
+        private bool _SelectionChangedInClick;
 
         /// <summary>Stats of each print, in the order of the print list</summary>
         private Placement.Summary[] _Summaries;
@@ -136,7 +139,7 @@ namespace XferSuite.Apps.InlinePositions
 
         private void ComboPlotType_SelectedIndexChanged(object sender, EventArgs e) => MakePrintPlot();
 
-        /// <summary>Lists the prints of the data, with every print plotted</summary>
+        /// <summary>Lists the prints of the data, with none selected, so every print is plotted</summary>
         private void ResetPrintList()
         {
             _ResettingPrintList = true;
@@ -146,20 +149,64 @@ namespace XferSuite.Apps.InlinePositions
                 PrintList.Items.Add(string.Format("{0}: {1}", i + 1, _Prints[i]));
             PrintList.EndUpdate();
             _ResettingPrintList = false;
-            _PlotAll = true;
+            _SelectionBeforeClick = new int[0];
+        }
+
+        /// <summary>The selected prints, or every print when none is selected</summary>
+        private List<int> ShownPrints()
+        {
+            return PrintList.SelectedIndices.Count == 0
+                ? Enumerable.Range(0, _Prints.Count).ToList()
+                : PrintList.SelectedIndices.Cast<int>().ToList();
         }
 
         private void PrintList_SelectedIndexChanged(object sender, EventArgs e)
         {
             if (_ResettingPrintList) return;
-            _PlotAll = false;
+            if (_Clicking)
+            {
+                // Redrawn once when the click ends
+                _SelectionChangedInClick = true;
+                return;
+            }
+            // Changed from the keyboard
+            _SelectionBeforeClick = PrintList.SelectedIndices.Cast<int>().ToArray();
             MakePrintPlot();
+        }
+
+        private void PrintList_MouseDown(object sender, MouseEventArgs e)
+        {
+            // The list has already changed its selection for this click by now
+            _Clicking = true;
+        }
+
+        /// <summary>
+        /// A plain click on empty space, or on the only selected print, clears the selection,
+        /// which plots every print again. So does ctrl-clicking the last selected print.
+        /// </summary>
+        private void PrintList_MouseUp(object sender, MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left && ModifierKeys == Keys.None)
+            {
+                int index = PrintList.IndexFromPoint(e.Location);
+                bool onItem = index != ListBox.NoMatches && PrintList.GetItemRectangle(index).Contains(e.Location);
+                bool wasOnlySelected = _SelectionBeforeClick.Length == 1 && _SelectionBeforeClick[0] == index;
+                if (!onItem || wasOnlySelected)
+                    PrintList.ClearSelected();
+            }
+
+            _Clicking = false;
+            int[] selection = PrintList.SelectedIndices.Cast<int>().ToArray();
+            bool changed = _SelectionChangedInClick || !selection.SequenceEqual(_SelectionBeforeClick);
+            _SelectionChangedInClick = false;
+            _SelectionBeforeClick = selection;
+            if (changed) MakePrintPlot();
         }
 
         private void PrintList_DoubleClick(object sender, EventArgs e)
         {
-            _PlotAll = true;
-            MakePrintPlot();
+            // Shows every print, as it did before a click could clear the selection
+            PrintList.ClearSelected();
         }
 
         private void ChkEntropy_CheckedChanged(object sender, EventArgs e) => MakePrintPlot();
@@ -192,9 +239,7 @@ namespace XferSuite.Apps.InlinePositions
             _Entropy = chkEntropy.Checked ? PrintEntropy(type, printData, xErrorMedian, yErrorMedian) : null;
             PrintList.Invalidate();
 
-            List<int> shown = _PlotAll
-                ? Enumerable.Range(0, _Prints.Count).ToList()
-                : PrintList.SelectedIndices.Cast<int>().ToList();
+            List<int> shown = ShownPrints();
 
             PlotModel model = new PlotModel() { TitleFontSize = 15 };
             OxyPalette palette = OxyPalettes.Viridis(200);

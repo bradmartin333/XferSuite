@@ -410,6 +410,8 @@ namespace XferSuite.Apps.InlinePositions
             this.PrintList.TabIndex = 2;
             this.PrintList.SelectedIndexChanged += new System.EventHandler(this.PrintList_SelectedIndexChanged);
             this.PrintList.DoubleClick += new System.EventHandler(this.PrintList_DoubleClick);
+            this.PrintList.MouseDown += new System.Windows.Forms.MouseEventHandler(this.PrintList_MouseDown);
+            this.PrintList.MouseUp += new System.Windows.Forms.MouseEventHandler(this.PrintList_MouseUp);
             this.PrintList.DrawItem += new System.Windows.Forms.DrawItemEventHandler(this.PrintList_DrawItem);
             //
             // btnSavePlot
