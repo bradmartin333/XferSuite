@@ -44,9 +44,13 @@ module Stats =
             |> max 0
             |> min (bins - 1)
 
-    /// Shannon entropy of the counts, as a fraction of the most that maxBins bins can hold
+    /// <summary>
+    /// Shannon entropy of the counts, as a fraction of the most that the values can reach: n values
+    /// fill at most n of the maxBins bins, so a group with few values isn't held to a lower ceiling.
+    /// NaN with fewer than 2 values, which can't be spread.
+    /// </summary>
     let private normalizedEntropy (maxBins: int) (bins: int []) =
-        if bins.Length = 0 then
+        if bins.Length < 2 then
             nan
         else
             let n = float bins.Length
@@ -58,7 +62,7 @@ module Stats =
                     let p = float count / n
                     -p * Math.Log p)
 
-            h / Math.Log(float maxBins)
+            h / Math.Log(float (min bins.Length maxBins))
 
     /// <summary>
     /// How spread out each group's values are, as the Shannon entropy of its histogram:
@@ -66,7 +70,9 @@ module Stats =
     /// group uses the same bins: equal widths from the 1st to the 99th percentile of all
     /// the values, so the groups can be compared, and one far outlier doesn't squash the
     /// rest into one bin. Values outside the range count in the end bins, and NaN values
-    /// are left out. A group without values is NaN.
+    /// are left out. A group with fewer values than bins reaches 1 by filling as many bins
+    /// as it has values, so small groups compare fairly with large ones. A group with fewer
+    /// than 2 values is NaN.
     /// </summary>
     /// <param name="bins">The number of bins, at least 2</param>
     let sharedEntropy (bins: int) (groups: float [] []) =
@@ -668,7 +674,6 @@ module Placement =
               ResidualX3Sigma = residuals |> Array.map (fun p -> p.XE * 1e3) |> threeSigma
               ResidualY3Sigma = residuals |> Array.map (fun p -> p.YE * 1e3) |> threeSigma
               Fit = f }
-
 module Zed =
     type Axes =
         | None = 0

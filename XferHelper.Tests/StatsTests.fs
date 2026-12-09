@@ -95,11 +95,19 @@ let ``sharedEntropy uses the same bins for every group`` () =
     Assert.Equal(0.0, together.[0], 9)
 
 [<Fact>]
-let ``sharedEntropy leaves out NaN and is NaN for an empty group`` () =
-    let result = Stats.sharedEntropy 4 [| [| nan; 1.0; 1.0 |]; [||]; [| nan |] |]
+let ``sharedEntropy leaves out NaN and is NaN for fewer than 2 values`` () =
+    let result = Stats.sharedEntropy 4 [| [| nan; 1.0; 1.0 |]; [||]; [| nan |]; [| 2.0 |] |]
     Assert.Equal(0.0, result.[0], 9)
     Assert.True(isNaN result.[1])
     Assert.True(isNaN result.[2])
+    Assert.True(isNaN result.[3])
+
+[<Fact>]
+let ``sharedEntropy holds a group with fewer values than bins to what those values can fill`` () =
+    // 2 values in different bins are as spread as 2 values can be, next to 4 that fill every bin
+    let result = Stats.sharedEntropy 4 [| [| 0.0; 3.0 |]; [| 0.0; 1.0; 2.0; 3.0 |] |]
+    Assert.Equal(1.0, result.[0], 9)
+    Assert.Equal(1.0, result.[1], 9)
 
 [<Fact>]
 let ``sharedEntropy counts outliers in the end bins`` () =
@@ -123,5 +131,5 @@ let ``sharedEntropy2D bins pairs on a grid`` () =
     // Along one line, the pairs fill 2 of 4 cells
     let line = Stats.sharedEntropy2D 2 [| xs, [| 0.0; 0.0; 0.0; 1.0 |] |]
     Assert.True(line.[0] > 0.0 && line.[0] < 1.0)
-    let withNaN = Stats.sharedEntropy2D 2 [| [| nan; 0.0 |], [| 0.0; 0.0 |] |]
+    let withNaN = Stats.sharedEntropy2D 2 [| [| nan; 0.0; 0.0 |], [| 0.0; 0.0; 0.0 |] |]
     Assert.Equal(0.0, withNaN.[0], 9)
