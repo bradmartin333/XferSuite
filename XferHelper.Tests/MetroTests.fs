@@ -201,6 +201,74 @@ let ``read accepts rows with the score and contrast columns`` () =
         Assert.Equal((8, 9), (result.Positions.[1].SR, result.Positions.[1].SC)))
 
 [<Fact>]
+let ``read keeps the score and contrast columns`` () =
+    let scores = "\t0.9\t120\t0.8\t110"
+
+    withFile (Metro.CSVschemaAPR2021 :: (normalRows |> List.map (fun r -> r + scores))) (fun path ->
+        let result = Metro.read path
+        Assert.Equal<string []>(Metro.qualityColumns, result.Quality)
+        let p = result.Positions.[0]
+        Assert.Equal((0.9, 120.0, 0.8, 110.0), (p.TargetScore, p.TargetContrast, p.SourceScore, p.SourceContrast)))
+
+[<Fact>]
+let ``read leaves the quality fields NaN in a file without them`` () =
+    withFile (Metro.CSVschema :: normalRows) (fun path ->
+        let result = Metro.read path
+        Assert.Empty(result.Quality)
+
+        for p in result.Positions do
+            for column in Metro.qualityColumns do
+                Assert.True(Double.IsNaN(Metro.quality column p)))
+
+[<Fact>]
+let ``read keeps any quality columns a file has, in any order`` () =
+    let header = Metro.CSVschema + "\tSource_Contrast\tTarget_Score"
+
+    withFile [ header; normalRows.[0] + "\t15.5\t0.75" ] (fun path ->
+        let result = Metro.read path
+        Assert.Equal<string []>([| "Target_Score"; "Source_Contrast" |], result.Quality)
+        let p = result.Positions.[0]
+        Assert.Equal(0.75, p.TargetScore)
+        Assert.Equal(15.5, p.SourceContrast)
+        Assert.True(Double.IsNaN p.TargetContrast)
+        Assert.True(Double.IsNaN p.SourceScore))
+
+[<Fact>]
+let ``a bad or missing quality value is NaN and keeps the row`` () =
+    withFile
+        [ Metro.CSVschemaAPR2021
+          normalRows.[0] + "\tNA\t 120 \t\t110"
+          // Cut short after the target score
+          normalRows.[1] + "\t0.5" ]
+        (fun path ->
+            let result = Metro.read path
+            Assert.Equal(0, result.Skipped)
+            let a, b = result.Positions.[0], result.Positions.[1]
+            Assert.True(Double.IsNaN a.TargetScore)
+            Assert.Equal(120.0, a.TargetContrast)
+            Assert.True(Double.IsNaN a.SourceScore)
+            Assert.Equal(110.0, a.SourceContrast)
+            Assert.Equal(0.5, b.TargetScore)
+            Assert.True(Double.IsNaN b.TargetContrast))
+
+[<Fact>]
+let ``withQuality keeps only the positions with a value`` () =
+    let data =
+        [| { (position 0.0 0.0 0.0 0.0) with Num = 1; SourceScore = 0.4 }
+           { (position 0.0 0.0 0.0 0.0) with Num = 2 }
+           { (position 0.0 0.0 0.0 0.0) with Num = 3; SourceScore = 0.9 } |]
+
+    let kept, values = Metro.withQuality "Source_Score" data
+    Assert.Equal<int []>([| 1; 3 |], kept |> Array.map (fun p -> p.Num))
+    Assert.Equal<float []>([| 0.4; 0.9 |], values)
+    Assert.Empty(fst (Metro.withQuality "Target_Score" data))
+
+[<Fact>]
+let ``quality rejects a column that isn't one`` () =
+    Assert.Throws<ArgumentException>(fun () -> Metro.quality "X_error" (position 0.0 0.0 0.0 0.0) |> ignore)
+    |> ignore
+
+[<Fact>]
 let ``verify rejects a file with only some of the print columns`` () =
     // Without Target_R, the row would be read in the wrong print
     let drop (fields: string []) = Array.removeAt 6 fields
@@ -326,18 +394,20 @@ let ``rescore fails positions outside the threshold around the offset`` () =
     Assert.Equal<string []>([| "PASS"; "PASS"; "FAIL" |], data |> Array.map (fun p -> p.Aln))
 
 [<Fact>]
-let ``copyData keeps the values but not the instances`` () =
+let ``within keeps the positions rescore passes, without changing them`` () =
     let data =
-        [| position 0.0 0.0 0.0015 0.0
-           position 0.0 0.0 0.0025 0.0 |]
+        [| { (position 0.0 0.0 0.0015 0.0) with Num = 1 }
+           { (position 0.0 0.0 0.0025 0.0) with Num = 2 }
+           { (position 0.0 0.0 0.0 -0.0025) with Num = 3 } |]
 
-    let copy = Metro.copyData data
-    Assert.Equal<Metro.Position []>(data, copy)
+    let nums thresholdX offsetX =
+        Metro.within thresholdX 2.0 offsetX 0.0 data
+        |> Array.map (fun p -> p.Num)
 
-    // Rescoring the copy, as Fingerprint and Angleprint do, leaves the original alone
-    Metro.rescore copy 1.0 1.0 0.0 0.0
-    Assert.Equal<string []>([| "PASS"; "PASS" |], data |> Array.map (fun p -> p.Aln))
-    Assert.Equal<string []>([| "FAIL"; "FAIL" |], copy |> Array.map (fun p -> p.Aln))
+    Assert.Equal<int []>([| 1 |], nums 2.0 0.0)
+    Assert.Equal<int []>([| 1; 2 |], nums 2.0 0.001)
+    Assert.Equal<int []>([| 1; 2 |], nums 3.0 0.0)
+    Assert.True(data |> Array.forall (fun p -> p.Aln = "PASS"))
 
 [<Fact>]
 let ``filterData applies every filter in turn`` () =
@@ -360,7 +430,11 @@ let filterable =
                C = n
                SR = n
                SC = n
-               AE = v } |]
+               AE = v
+               TargetScore = v
+               TargetContrast = v
+               SourceScore = v
+               SourceContrast = v } |]
 
 [<Theory>]
 [<InlineData("Num")>]
@@ -375,6 +449,10 @@ let filterable =
 [<InlineData("XE")>]
 [<InlineData("YE")>]
 [<InlineData("AE")>]
+[<InlineData("TScore")>]
+[<InlineData("TContrast")>]
+[<InlineData("SScore")>]
+[<InlineData("SContrast")>]
 let ``applyFilter compares each field with every operator`` (field: string) =
     let nums op =
         Metro.applyFilter [| field; op; "2" |] filterable
@@ -386,6 +464,19 @@ let ``applyFilter compares each field with every operator`` (field: string) =
     Assert.Equal<int []>([| 2; 3 |], nums ">=")
     Assert.Equal<int []>([| 2 |], nums "==")
     Assert.Equal<int []>([| 1; 3 |], nums "!=")
+
+[<Fact>]
+let ``a quality filter drops positions without a value`` () =
+    let data =
+        [| { (position 0.0 0.0 0.0 0.0) with Num = 1; TargetScore = 0.9 }
+           { (position 0.0 0.0 0.0 0.0) with Num = 2 } |]
+
+    let nums filter =
+        Metro.applyFilter filter data
+        |> Array.map (fun p -> p.Num)
+
+    Assert.Equal<int []>([| 1 |], nums [| "TScore"; ">="; "0.5" |])
+    Assert.Equal<int []>([| 1 |], nums [| "TScore"; "<="; "1" |])
 
 [<Fact>]
 let ``applyFilter reads decimal and negative numbers`` () =

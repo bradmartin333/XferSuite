@@ -4,10 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Runtime.Serialization;
-using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -49,17 +46,23 @@ namespace XferSuite
                 }
                 catch (Exception)
                 {
-                    System.Diagnostics.Process.Start(ReleasesUrl);
+                    // Opening the page can fail too, such as with no default browser. It must not
+                    // stop the check below, which lets the button be clicked again.
+                    try { System.Diagnostics.Process.Start(ReleasesUrl); }
+                    catch (Exception)
+                    {
+                        MessageBox.Show($"The update could not be downloaded. Download it from {ReleasesUrl}", "XferSuite");
+                    }
                 }
             }
             BtnCheckForUpdates.Text = "Checking For Updates...";
             BtnCheckForUpdates.BackColor = Color.White;
             try
             {
-                // The network request runs in the background so a slow connection can't freeze the UI.
+                // The request is asynchronous so a slow connection can't freeze the UI.
                 // Everything after the await runs back on the UI thread.
-                LatestRelease = await Task.Run(() => GetLatestRelease());
-                string mostRecentVersion = LatestRelease.TagName;
+                LatestTag = await GetLatestTag();
+                string mostRecentVersion = LatestTag;
                 if (IsNewer(mostRecentVersion, MainMenu.MajorVersion, MainMenu.MinorVerson))
                 {
                     BtnCheckForUpdates.Text = $"Click here to update to {mostRecentVersion}";
@@ -74,9 +77,16 @@ namespace XferSuite
                     BtnCheckForUpdates.BackColor = Color.LightGreen;
                 }
             }
+            catch (WebException ex) when (ex.Status != WebExceptionStatus.ProtocolError)
+            {
+                // No answer from GitHub: no connection, a DNS failure or a timeout
+                BtnCheckForUpdates.Text = "Check Network Connection";
+                BtnCheckForUpdates.BackColor = Color.LightYellow;
+            }
             catch (Exception)
             {
-                BtnCheckForUpdates.Text = "Check Network Connection";
+                // GitHub answered with an error, or with a release that isn't a version
+                BtnCheckForUpdates.Text = "Update Check Failed";
                 BtnCheckForUpdates.BackColor = Color.LightYellow;
             }
             finally
@@ -85,30 +95,15 @@ namespace XferSuite
             }
         }
 
-        [DataContract]
-        private class GitHubRelease
-        {
-            [DataMember(Name = "tag_name")]
-            public string TagName { get; set; }
-
-            [DataMember(Name = "assets")]
-            public GitHubAsset[] Assets { get; set; }
-        }
-
-        [DataContract]
-        private class GitHubAsset
-        {
-            [DataMember(Name = "name")]
-            public string Name { get; set; }
-
-            [DataMember(Name = "browser_download_url")]
-            public string DownloadUrl { get; set; }
-        }
-
         private const string SetupName = "XferSuiteSetup.exe";
 
-        /// <summary>Opened when the installer can't be downloaded or checked, so it can be downloaded by hand</summary>
-        private const string ReleasesUrl = @"https://github.com/bradmartin333/XferSuite/releases/latest";
+        private const string RepoUrl = @"https://github.com/bradmartin333/XferSuite";
+
+        /// <summary>
+        /// Redirects to the latest release's page. Also opened when the installer can't be downloaded
+        /// or checked, so it can be downloaded by hand.
+        /// </summary>
+        private const string ReleasesUrl = RepoUrl + "/releases/latest";
 
         /// <summary>
         /// Whether a release tag such as "v5.1" is a newer version than this app. Only major and minor
@@ -122,24 +117,34 @@ namespace XferSuite
             return new Version(latest.Major, latest.Minor) > new Version(major, minor);
         }
 
-        /// <summary>The release found by the last update check, whose installer PerformUpdate downloads</summary>
-        private GitHubRelease LatestRelease;
+        /// <summary>The tag of the release found by the last update check, whose installer PerformUpdate downloads</summary>
+        private string LatestTag;
 
-        /// <returns>The latest published GitHub release, with its tag (e.g. "v4.11") and assets</returns>
-        private static GitHubRelease GetLatestRelease()
+        /// <summary>
+        /// The tag of the latest published release (e.g. "v4.11"), read from where the latest release
+        /// page redirects to. This doesn't use the GitHub API, which allows only 60 requests an hour
+        /// from each IP address, shared by every computer behind it.
+        /// </summary>
+        private static async Task<string> GetLatestTag()
         {
-            string data;
-            using (WebClient web = new WebClient())
-            {
-                web.Headers.Add("User-Agent: Other");
-                data = web.DownloadString(@"https://api.github.com/repos/bradmartin333/XferSuite/releases/latest");
-            }
-            using (MemoryStream stream = new MemoryStream(Encoding.UTF8.GetBytes(data)))
-            {
-                GitHubRelease release = (GitHubRelease)new DataContractJsonSerializer(typeof(GitHubRelease)).ReadObject(stream);
-                if (string.IsNullOrEmpty(release?.TagName)) throw new InvalidDataException("No tag_name in latest release");
-                return release;
-            }
+            HttpWebRequest request = WebRequest.CreateHttp(ReleasesUrl);
+            request.Method = "HEAD";
+            request.AllowAutoRedirect = false;
+            request.UserAgent = "XferSuite";
+            using (WebResponse response = await request.GetResponseAsync())
+                return TagFromReleaseUrl(response.Headers[HttpResponseHeader.Location]);
+        }
+
+        /// <returns>The tag in a release page's URL, such as "v4.11" in ".../releases/tag/v4.11"</returns>
+        /// <remarks>Throws if the URL isn't a release page</remarks>
+        internal static string TagFromReleaseUrl(string url)
+        {
+            const string marker = "/releases/tag/";
+            int start = url?.IndexOf(marker, StringComparison.Ordinal) ?? -1;
+            if (start < 0) throw new InvalidDataException($"The latest release redirected to {url ?? "nowhere"}");
+            string tag = Uri.UnescapeDataString(url.Substring(start + marker.Length).Split('?', '#', '/')[0]);
+            if (string.IsNullOrEmpty(tag)) throw new InvalidDataException($"No release tag in {url}");
+            return tag;
         }
 
         /// <summary>
@@ -186,12 +191,15 @@ namespace XferSuite
             await Task.Run(() => System.Diagnostics.Process.Start(tempPath));
         }
 
-        /// <returns>Download URL of the named asset of the latest release</returns>
+        /// <returns>
+        /// Download URL of the named asset of the release found by the update check. It names the tag,
+        /// rather than the latest release, so the installer and its hash come from the same release
+        /// even if another is published in between.
+        /// </returns>
         private string GetAssetUrl(string name)
         {
-            string url = LatestRelease?.Assets?.FirstOrDefault(a => a.Name == name)?.DownloadUrl;
-            if (string.IsNullOrEmpty(url)) throw new InvalidDataException($"The latest release has no {name}");
-            return url;
+            if (string.IsNullOrEmpty(LatestTag)) throw new InvalidOperationException("No release has been found yet");
+            return $"{RepoUrl}/releases/download/{Uri.EscapeDataString(LatestTag)}/{name}";
         }
 
         private void BtnCheckForUpdates_Click(object sender, EventArgs e)

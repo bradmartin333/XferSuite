@@ -50,11 +50,17 @@ namespace XferSuite.Apps.InlinePositions
             this.sigmaPlotY = new OxyPlot.WindowsForms.PlotView();
             this.tabPage5 = new System.Windows.Forms.TabPage();
             this.yieldPlot = new OxyPlot.WindowsForms.PlotView();
+            this.tabPageQuality = new System.Windows.Forms.TabPage();
+            this.tableLayoutPanelQuality = new System.Windows.Forms.TableLayoutPanel();
+            this.comboPlotType = new System.Windows.Forms.ComboBox();
+            this.printPlot = new OxyPlot.WindowsForms.PlotView();
+            this.chkEntropy = new System.Windows.Forms.CheckBox();
+            this.PrintList = new System.Windows.Forms.ListBox();
+            this.btnSavePlot = new System.Windows.Forms.Button();
+            this.btnCopyStats = new System.Windows.Forms.Button();
             this.tabPage6 = new System.Windows.Forms.TabPage();
             this.tableLayoutPanelTools = new System.Windows.Forms.TableLayoutPanel();
             this.btnSaveSummary = new System.Windows.Forms.Button();
-            this.btnShowAnglePlots = new System.Windows.Forms.Button();
-            this.btnShowFingerprintPlots = new System.Windows.Forms.Button();
             this.dataGridView = new System.Windows.Forms.DataGridView();
             this.Field = new System.Windows.Forms.DataGridViewComboBoxColumn();
             this.Operator = new System.Windows.Forms.DataGridViewComboBoxColumn();
@@ -70,6 +76,8 @@ namespace XferSuite.Apps.InlinePositions
             this.tabPage4.SuspendLayout();
             this.tableLayoutPanel4.SuspendLayout();
             this.tabPage5.SuspendLayout();
+            this.tabPageQuality.SuspendLayout();
+            this.tableLayoutPanelQuality.SuspendLayout();
             this.tabPage6.SuspendLayout();
             this.tableLayoutPanelTools.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.dataGridView)).BeginInit();
@@ -82,6 +90,7 @@ namespace XferSuite.Apps.InlinePositions
             this.tabControl.Controls.Add(this.tabPage3);
             this.tabControl.Controls.Add(this.tabPage4);
             this.tabControl.Controls.Add(this.tabPage5);
+            this.tabControl.Controls.Add(this.tabPageQuality);
             this.tabControl.Controls.Add(this.tabPage6);
             this.tabControl.Dock = System.Windows.Forms.DockStyle.Fill;
             this.tabControl.Location = new System.Drawing.Point(0, 0);
@@ -330,14 +339,128 @@ namespace XferSuite.Apps.InlinePositions
             this.yieldPlot.ZoomHorizontalCursor = System.Windows.Forms.Cursors.SizeWE;
             this.yieldPlot.ZoomRectangleCursor = System.Windows.Forms.Cursors.SizeNWSE;
             this.yieldPlot.ZoomVerticalCursor = System.Windows.Forms.Cursors.SizeNS;
-            // 
+            //
+            // tabPageQuality
+            //
+            this.tabPageQuality.Controls.Add(this.tableLayoutPanelQuality);
+            this.tabPageQuality.Location = new System.Drawing.Point(4, 22);
+            this.tabPageQuality.Name = "tabPageQuality";
+            this.tabPageQuality.Size = new System.Drawing.Size(851, 355);
+            this.tabPageQuality.TabIndex = 5;
+            this.tabPageQuality.Text = "Quality";
+            this.tabPageQuality.UseVisualStyleBackColor = true;
+            //
+            // tableLayoutPanelQuality
+            //
+            this.tableLayoutPanelQuality.ColumnCount = 2;
+            this.tableLayoutPanelQuality.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 240F));
+            this.tableLayoutPanelQuality.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.tableLayoutPanelQuality.Controls.Add(this.comboPlotType, 0, 0);
+            this.tableLayoutPanelQuality.Controls.Add(this.chkEntropy, 0, 1);
+            this.tableLayoutPanelQuality.Controls.Add(this.PrintList, 0, 2);
+            this.tableLayoutPanelQuality.Controls.Add(this.btnSavePlot, 0, 3);
+            this.tableLayoutPanelQuality.Controls.Add(this.btnCopyStats, 0, 4);
+            this.tableLayoutPanelQuality.Controls.Add(this.printPlot, 1, 0);
+            this.tableLayoutPanelQuality.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.tableLayoutPanelQuality.Location = new System.Drawing.Point(0, 0);
+            this.tableLayoutPanelQuality.Name = "tableLayoutPanelQuality";
+            this.tableLayoutPanelQuality.RowCount = 5;
+            this.tableLayoutPanelQuality.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            this.tableLayoutPanelQuality.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            this.tableLayoutPanelQuality.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.tableLayoutPanelQuality.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            this.tableLayoutPanelQuality.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            this.tableLayoutPanelQuality.Size = new System.Drawing.Size(851, 355);
+            this.tableLayoutPanelQuality.TabIndex = 0;
+            //
+            // comboPlotType
+            //
+            this.comboPlotType.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.comboPlotType.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.comboPlotType.FormattingEnabled = true;
+            this.comboPlotType.Location = new System.Drawing.Point(3, 3);
+            this.comboPlotType.Name = "comboPlotType";
+            this.comboPlotType.Size = new System.Drawing.Size(234, 21);
+            this.comboPlotType.TabIndex = 0;
+            this.comboPlotType.SelectedIndexChanged += new System.EventHandler(this.ComboPlotType_SelectedIndexChanged);
+            //
+            // chkEntropy
+            //
+            this.chkEntropy.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.chkEntropy.AutoSize = true;
+            this.chkEntropy.Location = new System.Drawing.Point(3, 30);
+            this.chkEntropy.Name = "chkEntropy";
+            this.chkEntropy.Size = new System.Drawing.Size(130, 17);
+            this.chkEntropy.TabIndex = 0;
+            this.chkEntropy.Text = "Color prints by entropy";
+            this.chkEntropy.UseVisualStyleBackColor = true;
+            this.chkEntropy.CheckedChanged += new System.EventHandler(this.ChkEntropy_CheckedChanged);
+            //
+            // PrintList
+            //
+            this.PrintList.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.PrintList.DrawMode = System.Windows.Forms.DrawMode.OwnerDrawFixed;
+            this.PrintList.FormattingEnabled = true;
+            this.PrintList.IntegralHeight = false;
+            this.PrintList.ItemHeight = 36;
+            this.PrintList.Location = new System.Drawing.Point(3, 33);
+            this.PrintList.Name = "PrintList";
+            this.PrintList.SelectionMode = System.Windows.Forms.SelectionMode.MultiExtended;
+            this.PrintList.Size = new System.Drawing.Size(234, 257);
+            this.PrintList.TabIndex = 2;
+            this.PrintList.SelectedIndexChanged += new System.EventHandler(this.PrintList_SelectedIndexChanged);
+            this.PrintList.DoubleClick += new System.EventHandler(this.PrintList_DoubleClick);
+            this.PrintList.MouseDown += new System.Windows.Forms.MouseEventHandler(this.PrintList_MouseDown);
+            this.PrintList.MouseUp += new System.Windows.Forms.MouseEventHandler(this.PrintList_MouseUp);
+            this.PrintList.DrawItem += new System.Windows.Forms.DrawItemEventHandler(this.PrintList_DrawItem);
+            //
+            // btnSavePlot
+            //
+            this.btnSavePlot.AutoSize = true;
+            this.btnSavePlot.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.btnSavePlot.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnSavePlot.Location = new System.Drawing.Point(3, 296);
+            this.btnSavePlot.Name = "btnSavePlot";
+            this.btnSavePlot.Size = new System.Drawing.Size(234, 25);
+            this.btnSavePlot.TabIndex = 4;
+            this.btnSavePlot.Text = "Save Plot";
+            this.btnSavePlot.UseVisualStyleBackColor = true;
+            this.btnSavePlot.Click += new System.EventHandler(this.BtnSavePlot_Click);
+            //
+            // btnCopyStats
+            //
+            this.btnCopyStats.AutoSize = true;
+            this.btnCopyStats.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.btnCopyStats.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnCopyStats.Location = new System.Drawing.Point(3, 327);
+            this.btnCopyStats.Name = "btnCopyStats";
+            this.btnCopyStats.Size = new System.Drawing.Size(234, 25);
+            this.btnCopyStats.TabIndex = 5;
+            this.btnCopyStats.Text = "Copy Stats";
+            this.btnCopyStats.UseVisualStyleBackColor = true;
+            this.btnCopyStats.Click += new System.EventHandler(this.BtnCopyStats_Click);
+            //
+            // printPlot
+            //
+            this.printPlot.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.printPlot.Location = new System.Drawing.Point(243, 33);
+            this.printPlot.Name = "printPlot";
+            this.printPlot.PanCursor = System.Windows.Forms.Cursors.Hand;
+            this.tableLayoutPanelQuality.SetRowSpan(this.printPlot, 5);
+            this.printPlot.Size = new System.Drawing.Size(605, 319);
+            this.printPlot.TabIndex = 3;
+            this.printPlot.Text = "Print Plot";
+            this.printPlot.ZoomHorizontalCursor = System.Windows.Forms.Cursors.SizeWE;
+            this.printPlot.ZoomRectangleCursor = System.Windows.Forms.Cursors.SizeNWSE;
+            this.printPlot.ZoomVerticalCursor = System.Windows.Forms.Cursors.SizeNS;
+            //
             // tabPage6
-            // 
+            //
             this.tabPage6.Controls.Add(this.tableLayoutPanelTools);
             this.tabPage6.Location = new System.Drawing.Point(4, 22);
             this.tabPage6.Name = "tabPage6";
             this.tabPage6.Size = new System.Drawing.Size(851, 355);
-            this.tabPage6.TabIndex = 5;
+            this.tabPage6.TabIndex = 6;
             this.tabPage6.Text = "Tools";
             this.tabPage6.UseVisualStyleBackColor = true;
             // 
@@ -349,8 +472,6 @@ namespace XferSuite.Apps.InlinePositions
             this.tableLayoutPanelTools.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.tableLayoutPanelTools.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
             this.tableLayoutPanelTools.Controls.Add(this.btnSaveSummary, 0, 0);
-            this.tableLayoutPanelTools.Controls.Add(this.btnShowAnglePlots, 0, 2);
-            this.tableLayoutPanelTools.Controls.Add(this.btnShowFingerprintPlots, 0, 1);
             this.tableLayoutPanelTools.Controls.Add(this.dataGridView, 2, 1);
             this.tableLayoutPanelTools.Controls.Add(this.btnApplyDataFilters, 2, 0);
             this.tableLayoutPanelTools.Dock = System.Windows.Forms.DockStyle.Fill;
@@ -377,32 +498,6 @@ namespace XferSuite.Apps.InlinePositions
             this.btnSaveSummary.Text = "Save Summary";
             this.btnSaveSummary.UseVisualStyleBackColor = true;
             this.btnSaveSummary.Click += new System.EventHandler(this.BtnSaveSummary_Click);
-            // 
-            // btnShowAnglePlots
-            // 
-            this.btnShowAnglePlots.AutoSize = true;
-            this.btnShowAnglePlots.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.btnShowAnglePlots.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnShowAnglePlots.Location = new System.Drawing.Point(13, 119);
-            this.btnShowAnglePlots.Name = "btnShowAnglePlots";
-            this.btnShowAnglePlots.Size = new System.Drawing.Size(149, 47);
-            this.btnShowAnglePlots.TabIndex = 2;
-            this.btnShowAnglePlots.Text = "Show Angleprint Plots";
-            this.btnShowAnglePlots.UseVisualStyleBackColor = true;
-            this.btnShowAnglePlots.Click += new System.EventHandler(this.BtnShowAnglePlots_Click);
-            // 
-            // btnShowFingerprintPlots
-            // 
-            this.btnShowFingerprintPlots.AutoSize = true;
-            this.btnShowFingerprintPlots.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.btnShowFingerprintPlots.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnShowFingerprintPlots.Location = new System.Drawing.Point(13, 66);
-            this.btnShowFingerprintPlots.Name = "btnShowFingerprintPlots";
-            this.btnShowFingerprintPlots.Size = new System.Drawing.Size(149, 47);
-            this.btnShowFingerprintPlots.TabIndex = 1;
-            this.btnShowFingerprintPlots.Text = "Show Fingerprint Plots";
-            this.btnShowFingerprintPlots.UseVisualStyleBackColor = true;
-            this.btnShowFingerprintPlots.Click += new System.EventHandler(this.BtnShowFingerprintPlots_Click);
             // 
             // dataGridView
             // 
@@ -488,6 +583,9 @@ namespace XferSuite.Apps.InlinePositions
             this.tabPage4.ResumeLayout(false);
             this.tableLayoutPanel4.ResumeLayout(false);
             this.tabPage5.ResumeLayout(false);
+            this.tabPageQuality.ResumeLayout(false);
+            this.tableLayoutPanelQuality.ResumeLayout(false);
+            this.tableLayoutPanelQuality.PerformLayout();
             this.tabPage6.ResumeLayout(false);
             this.tabPage6.PerformLayout();
             this.tableLayoutPanelTools.ResumeLayout(false);
@@ -519,10 +617,16 @@ namespace XferSuite.Apps.InlinePositions
         private OxyPlot.WindowsForms.PlotView sigmaPlotX;
         private OxyPlot.WindowsForms.PlotView sigmaPlotY;
         private OxyPlot.WindowsForms.PlotView yieldPlot;
+        private System.Windows.Forms.TabPage tabPageQuality;
+        private System.Windows.Forms.TableLayoutPanel tableLayoutPanelQuality;
+        private System.Windows.Forms.ComboBox comboPlotType;
+        private OxyPlot.WindowsForms.PlotView printPlot;
         private System.Windows.Forms.TabPage tabPage6;
         private System.Windows.Forms.Button btnSaveSummary;
-        private System.Windows.Forms.Button btnShowFingerprintPlots;
-        private System.Windows.Forms.Button btnShowAnglePlots;
+        private System.Windows.Forms.CheckBox chkEntropy;
+        private System.Windows.Forms.ListBox PrintList;
+        private System.Windows.Forms.Button btnSavePlot;
+        private System.Windows.Forms.Button btnCopyStats;
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanelTools;
         private System.Windows.Forms.DataGridView dataGridView;
         private System.Windows.Forms.Button btnApplyDataFilters;

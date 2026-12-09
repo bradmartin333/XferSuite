@@ -6,7 +6,6 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
-using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using XferHelper;
@@ -124,15 +123,39 @@ namespace XferSuite.Apps.InlinePositions
         private IDictionary<string, Metro.Position[]> _PassByPrint;
         readonly List<string> _Prints = new List<string>();
 
+        /// <summary>The data filter field for each quality column</summary>
+        private static readonly Dictionary<string, string> QualityFilterFields = new Dictionary<string, string>
+        {
+            { "Target_Score", "TScore" },
+            { "Target_Contrast", "TContrast" },
+            { "Source_Score", "SScore" },
+            { "Source_Contrast", "SContrast" },
+        };
+
+        /// <summary>The quality columns the file has</summary>
+        private readonly string[] _Quality;
+
         public MetroGraphs(string path)
         {
             InitializeComponent();
+            // Each print list entry has two lines of text, and the font grows with display scaling
+            PrintList.ItemHeight = Math.Max(PrintList.ItemHeight, 2 * PrintList.Font.Height + 6);
 
             _Path = path;
             Metro.ReadResult result = Metro.read(_Path);
             _Raw = result.Positions;
+            _Quality = result.Quality;
+
+            foreach (string column in _Quality)
+                Field.Items.Add(QualityFilterFields[column]);
+            AddPlotTypes();
+
             _ = InitializeData();
-            Utility.ResizeRedraw.Attach(this, MakeScatterPlot);
+            Utility.ResizeRedraw.Attach(this, () =>
+            {
+                MakeScatterPlot();
+                MakePrintPlot();
+            });
 
             if (result.Skipped > 0)
                 Shown += (sender, e) => MessageBox.Show(
@@ -154,6 +177,7 @@ namespace XferSuite.Apps.InlinePositions
                     _Prints.Add(index);
 
             _RawByPrint = Metro.groupByPrint(_Raw);
+            ResetPrintList();
             MakePlots();
 
             return true;
@@ -168,6 +192,7 @@ namespace XferSuite.Apps.InlinePositions
             MakeErrorPlots();
             MakeSigmaPlots();
             MakeYieldPlot();
+            MakePrintPlot();
         }
 
         private void MakeScatterPlot()
@@ -205,6 +230,33 @@ namespace XferSuite.Apps.InlinePositions
             }
             scatter.Series.Add(missingSeries);
 
+            AddPositionAxes(scatter, scatterPlot);
+            scatter.Title = string.Format("{0} Pass   {1} Fail   {2} Missing", _scoredData.Item2.Length, _scoredData.Item1.Length, _Missing.Length);
+            scatterPlot.Model = scatter;
+        }
+
+        /// <summary>
+        /// Adds X and Y position axes that fit the positions that weren't missing, with the
+        /// same scale on both, so the wafer isn't stretched to the shape of the plot
+        /// </summary>
+        private void AddPositionAxes(PlotModel model, PlotView view)
+        {
+            var xPositions = Metro.xPos(_Data);
+            var yPositions = Metro.yPos(_Data);
+            // Fall back to a default range when every position is missing or filtered out
+            var xMin = xPositions.Length > 0 ? xPositions.Min() - 1 : -1;
+            var xMax = xPositions.Length > 0 ? xPositions.Max() + 1 : 1;
+            var yMin = yPositions.Length > 0 ? yPositions.Min() - 1 : -1;
+            var yMax = yPositions.Length > 0 ? yPositions.Max() + 1 : 1;
+            AddPositionAxes(model, view, xMin, xMax, yMin, yMax);
+        }
+
+        /// <summary>
+        /// Adds X and Y position axes that show at least the given range, widened in one
+        /// direction so both have the same scale on the plot
+        /// </summary>
+        private static void AddPositionAxes(PlotModel model, PlotView view, double xMin, double xMax, double yMin, double yMax)
+        {
             LinearAxis myXaxis = new LinearAxis()
             {
                 Position = AxisPosition.Bottom,
@@ -227,15 +279,7 @@ namespace XferSuite.Apps.InlinePositions
                 Title = "Y Position (mm)"
             };
 
-            var xPositions = Metro.xPos(_Data);
-            var yPositions = Metro.yPos(_Data);
-            // Fall back to a default range when every position is missing or filtered out
-            var xMin = xPositions.Length > 0 ? xPositions.Min() - 1 : -1;
-            var xMax = xPositions.Length > 0 ? xPositions.Max() + 1 : 1;
-            var yMin = yPositions.Length > 0 ? yPositions.Min() - 1 : -1;
-            var yMax = yPositions.Length > 0 ? yPositions.Max() + 1 : 1;
-
-            double plotAspectRatio = (double)scatterPlot.Width / scatterPlot.Height;
+            double plotAspectRatio = (double)view.Width / view.Height;
             double dataAspectRatio = (xMax - xMin) / (yMax - yMin);
 
             if (dataAspectRatio > plotAspectRatio)
@@ -258,10 +302,8 @@ namespace XferSuite.Apps.InlinePositions
             myYaxis.Minimum = yMin;
             myYaxis.Maximum = yMax;
 
-            scatter.Axes.Add(myXaxis);
-            scatter.Axes.Add(myYaxis);
-            scatter.Title = string.Format("{0} Pass   {1} Fail   {2} Missing", _scoredData.Item2.Length, _scoredData.Item1.Length, _Missing.Length);
-            scatterPlot.Model = scatter;
+            model.Axes.Add(myXaxis);
+            model.Axes.Add(myYaxis);
         }
 
         private void MakeErrorScatterPlot()
@@ -700,22 +742,6 @@ namespace XferSuite.Apps.InlinePositions
             var pngExporter = new PngExporter { Width = cell.Width, Height = cell.Height };
             using (Bitmap plotImage = pngExporter.ExportToBitmap(plot.Model))
                 g.DrawImage(plotImage, cell, new Rectangle(0, 0, cell.Width, cell.Height), GraphicsUnit.Pixel);
-        }
-
-        private void BtnShowFingerprintPlots_Click(object sender, EventArgs e)
-        {
-            // Use a copy of the filtered data, because the form rescores Aln
-            Form form = new Fingerprinting(Metro.copyData(_Raw)) { Text = new FileInfo(_Path).Name };
-            form.Activated += MainMenu.Form_Activated;
-            form.Show();
-        }
-
-        private void BtnShowAnglePlots_Click(object sender, EventArgs e)
-        {
-            // Use a copy of the filtered data, because the form rescores Aln
-            Form form = new Angleprinting(Metro.copyData(_Raw)) { Text = new FileInfo(_Path).Name };
-            form.Activated += MainMenu.Form_Activated;
-            form.Show();
         }
 
         private void BtnApplyDataFilters_Click(object sender, EventArgs e)

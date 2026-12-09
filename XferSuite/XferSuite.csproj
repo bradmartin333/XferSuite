@@ -193,18 +193,6 @@
     <Compile Include="Apps\Camera\CameraViewer.Designer.cs">
       <DependentUpon>CameraViewer.cs</DependentUpon>
     </Compile>
-    <Compile Include="Apps\InlinePositions\Angleprinting.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Apps\InlinePositions\Angleprinting.Designer.cs">
-      <DependentUpon>Angleprinting.cs</DependentUpon>
-    </Compile>
-    <Compile Include="Apps\InlinePositions\Fingerprinting.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Apps\InlinePositions\Fingerprinting.Designer.cs">
-      <DependentUpon>Fingerprinting.cs</DependentUpon>
-    </Compile>
     <Compile Include="AdvancedTools\MapFlip.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -285,6 +273,10 @@
     <Compile Include="Apps\InlinePositions\MetroGraphs.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Apps\InlinePositions\MetroGraphs.PrintPlot.cs">
+      <DependentUpon>MetroGraphs.cs</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Apps\InlinePositions\MetroGraphs.Designer.cs">
       <DependentUpon>MetroGraphs.cs</DependentUpon>
     </Compile>
@@ -333,14 +325,8 @@
     <EmbeddedResource Include="Apps\Camera\CameraViewer.resx">
       <DependentUpon>CameraViewer.cs</DependentUpon>
     </EmbeddedResource>
-    <EmbeddedResource Include="Apps\InlinePositions\Angleprinting.resx">
-      <DependentUpon>Angleprinting.cs</DependentUpon>
-    </EmbeddedResource>
     <EmbeddedResource Include="AdvancedTools\CalGenerator.resx">
       <DependentUpon>CalGenerator.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Apps\InlinePositions\Fingerprinting.resx">
-      <DependentUpon>Fingerprinting.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="AdvancedTools\MapFlip.resx">
       <DependentUpon>MapFlip.cs</DependentUpon>

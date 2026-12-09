@@ -28,6 +28,90 @@ module Stats =
 
     let range (data: float []) = data.Maximum() - data.Minimum()
 
+    /// The 1st and 99th percentiles of the values, or 0, 0 when there are none
+    let private binRange (values: float []) =
+        if values.Length = 0 then
+            0.0, 0.0
+        else
+            Statistics.Quantile(values, 0.01), Statistics.Quantile(values, 0.99)
+
+    /// The bin of bins equal bins from lo to hi that a value is in, with values outside in the end bins
+    let private binOf (lo: float) (hi: float) (bins: int) (x: float) =
+        if hi <= lo then
+            0
+        else
+            int (Math.Floor((x - lo) / (hi - lo) * float bins))
+            |> max 0
+            |> min (bins - 1)
+
+    /// <summary>
+    /// Shannon entropy of the counts, as a fraction of the most that the values can reach: n values
+    /// fill at most n of the maxBins bins, so a group with few values isn't held to a lower ceiling.
+    /// NaN with fewer than 2 values, which can't be spread.
+    /// </summary>
+    let private normalizedEntropy (maxBins: int) (bins: int []) =
+        if bins.Length < 2 then
+            nan
+        else
+            let n = float bins.Length
+
+            let h =
+                bins
+                |> Array.countBy id
+                |> Array.sumBy (fun (_, count) ->
+                    let p = float count / n
+                    -p * Math.Log p)
+
+            h / Math.Log(float (min bins.Length maxBins))
+
+    /// <summary>
+    /// How spread out each group's values are, as the Shannon entropy of its histogram:
+    /// 0 when every value is in one bin, up to 1 when they fill every bin evenly. Every
+    /// group uses the same bins: equal widths from the 1st to the 99th percentile of all
+    /// the values, so the groups can be compared, and one far outlier doesn't squash the
+    /// rest into one bin. Values outside the range count in the end bins, and NaN values
+    /// are left out. A group with fewer values than bins reaches 1 by filling as many bins
+    /// as it has values, so small groups compare fairly with large ones. A group with fewer
+    /// than 2 values is NaN.
+    /// </summary>
+    /// <param name="bins">The number of bins, at least 2</param>
+    let sharedEntropy (bins: int) (groups: float [] []) =
+        if bins < 2 then
+            invalidArg "bins" "There must be at least 2 bins"
+
+        let groups =
+            groups
+            |> Array.map (Array.filter (Double.IsNaN >> not))
+
+        let lo, hi = binRange (Array.concat groups)
+
+        groups
+        |> Array.map (Array.map (binOf lo hi bins) >> normalizedEntropy bins)
+
+    /// <summary>
+    /// sharedEntropy for pairs of values, such as X and Y errors, with a grid of bins by bins
+    /// cells. A pair with a NaN in it is left out.
+    /// </summary>
+    let sharedEntropy2D (bins: int) (groups: (float [] * float []) []) =
+        if bins < 2 then
+            invalidArg "bins" "There must be at least 2 bins"
+
+        let groups =
+            groups
+            |> Array.map (fun (xs, ys) ->
+                Array.zip xs ys
+                |> Array.filter (fun (x, y) -> not (Double.IsNaN x || Double.IsNaN y)))
+
+        let all = Array.concat groups
+        let xLo, xHi = binRange (Array.map fst all)
+        let yLo, yHi = binRange (Array.map snd all)
+
+        groups
+        |> Array.map (
+            Array.map (fun (x, y) -> binOf xLo xHi bins x * bins + binOf yLo yHi bins y)
+            >> normalizedEntropy (bins * bins)
+        )
+
 module Files =
     /// <summary>
     /// Lines of a text file, read without locking it, so a file that another program
@@ -63,7 +147,7 @@ module Metro =
     let CSVschemaSingleAPR2021 =
         "Inline_Trial\tImage_Number\tX_Position\tY_Position\tStamp_R\tStamp_C\tX_error\tY_error\tYield_Measure\tAlignment_Measure\tAngle_error\tTarget_Score\tTarget_Contrast\tSource_Score\tSource_Contrast"
 
-    /// Columns every file needs. Others, like Inline_Trial and the scores, are allowed but not read.
+    /// Columns every file needs. Others, like Inline_Trial, are allowed but not read.
     let requiredColumns =
         [| "Image_Number"
            "X_Position"
@@ -84,6 +168,14 @@ module Metro =
            "Target_R"
            "Target_C" |]
 
+    /// Columns some files have, with how well each target and source image was found.
+    /// Each is read when the header has it, and is NaN in a position when it doesn't.
+    let qualityColumns =
+        [| "Target_Score"
+           "Target_Contrast"
+           "Source_Score"
+           "Source_Contrast" |]
+
     /// Where each field is in a row, read from the file's header
     type Layout =
         { Num: int
@@ -98,8 +190,16 @@ module Metro =
           Yld: int
           Aln: int
           AE: int
-          /// The number of columns a row needs to hold every field
+          /// Target score, target contrast, source score and source contrast, each None
+          /// when the file doesn't have it
+          Quality: int option []
+          /// The number of columns a row needs to hold every required field
           Width: int }
+
+    /// <returns>The quality columns a layout has, in the order of qualityColumns</returns>
+    let presentQuality (layout: Layout) =
+        Array.zip qualityColumns layout.Quality
+        |> Array.choose (fun (name, i) -> i |> Option.map (fun _ -> name))
 
     /// <summary>Finds the columns in a header line, in any order and among any others</summary>
     /// <returns>The layout, or the names of the columns the header is missing</returns>
@@ -151,6 +251,7 @@ module Metro =
                   Yld = at "Yield_Measure"
                   Aln = at "Alignment_Measure"
                   AE = at "Angle_error"
+                  Quality = qualityColumns |> Array.map index.TryFind
                   Width = Array.max used + 1 }
 
     /// <returns>
@@ -192,7 +293,25 @@ module Metro =
           YE: float
           Yld: string
           mutable Aln: string
-          AE: float }
+          AE: float
+          /// NaN in this and the other quality fields when the file doesn't have the column
+          /// or the row's value can't be read
+          TargetScore: float
+          TargetContrast: float
+          SourceScore: float
+          SourceContrast: float }
+
+    /// <summary>
+    /// Reads an optional number. A missing column or a bad value only loses that value,
+    /// not the row, so it's NaN instead of an error.
+    /// </summary>
+    let private optionalFloat (columns: string []) (index: int option) =
+        match index with
+        | Some i when i < columns.Length ->
+            match Double.TryParse(columns.[i].Trim(), Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture) with
+            | true, value -> value
+            | _ -> nan
+        | _ -> nan
 
     let toPosition (layout: Layout) (csvData: string) =
         let columns = csvData.Split('\t')
@@ -201,6 +320,8 @@ module Metro =
             match layout.Print with
             | Some (rr, rc, r, c) -> int columns.[rr], int columns.[rc], int columns.[r], int columns.[c]
             | None -> 1, 1, 1, 1
+
+        let quality i = optionalFloat columns layout.Quality.[i]
 
         { Num = int columns.[layout.Num]
           X = float columns.[layout.X]
@@ -216,7 +337,11 @@ module Metro =
           // The files pad PASS, FAIL and NA with spaces
           Yld = columns.[layout.Yld].Trim()
           Aln = columns.[layout.Aln].Trim()
-          AE = float columns.[layout.AE] }
+          AE = float columns.[layout.AE]
+          TargetScore = quality 0
+          TargetContrast = quality 1
+          SourceScore = quality 2
+          SourceContrast = quality 3 }
 
     /// <returns>
     /// The position in a data row, or None if the row is cut short or has a value
@@ -232,10 +357,12 @@ module Metro =
             | :? FormatException
             | :? OverflowException -> None
 
-    /// Positions read from a file, and the number of rows that couldn't be read
+    /// Positions read from a file, the number of rows that couldn't be read, and the
+    /// quality columns the file has
     type ReadResult =
         { Positions: Position []
-          Skipped: int }
+          Skipped: int
+          Quality: string [] }
 
     /// <summary>
     /// Reads every data row of a file. Rows that can't be read, like a last line that
@@ -251,21 +378,18 @@ module Metro =
 
         // Find the columns from this file's own header so earlier files can't affect parsing.
         // A file whose header is missing columns has no row that can be read.
-        let parsed =
+        let parsed, quality =
             match (if data.Length > 0 then readHeader data.[0] else Error [||]) with
-            | Ok layout -> rows |> Array.map (tryToPosition layout)
-            | Error _ -> rows |> Array.map (fun _ -> None)
+            | Ok layout -> rows |> Array.map (tryToPosition layout), presentQuality layout
+            | Error _ -> rows |> Array.map (fun _ -> None), [||]
 
         { Positions = parsed |> Array.choose id
-          Skipped = parsed |> Array.filter Option.isNone |> Array.length }
+          Skipped = parsed |> Array.filter Option.isNone |> Array.length
+          Quality = quality }
 
     let reader (path: string) = (read path).Positions
 
     let data (path: string) = reader path
-
-    /// <summary>Copy each position, so a form can rescore Aln without changing the caller's data</summary>
-    let copyData (data: Position []) =
-        data |> Array.map (fun x -> { x with Aln = x.Aln })
 
     let missingData (data: Position []) =
         data
@@ -302,6 +426,23 @@ module Metro =
         match groups.TryGetValue index with
         | true, positions -> positions
         | _ -> [||]
+
+    /// <returns>A position's value in one of qualityColumns</returns>
+    let quality (column: string) (p: Position) =
+        match column with
+        | "Target_Score" -> p.TargetScore
+        | "Target_Contrast" -> p.TargetContrast
+        | "Source_Score" -> p.SourceScore
+        | "Source_Contrast" -> p.SourceContrast
+        | _ -> invalidArg "column" (sprintf "%s is not a quality column" column)
+
+    /// <returns>The positions that have a value in a quality column, and those values</returns>
+    let withQuality (column: string) (data: Position []) =
+        let kept =
+            data
+            |> Array.filter (fun p -> not (Double.IsNaN(quality column p)))
+
+        kept, kept |> Array.map (quality column)
 
     let xPos (data: Position []) = data |> Array.map (fun x -> x.X)
 
@@ -342,16 +483,19 @@ module Metro =
             else
                 x.Aln <- "PASS"
 
+    /// <returns>
+    /// The positions whose error is within the thresholds (µm) around the offset (mm),
+    /// like rescore's PASS, without changing the positions
+    /// </returns>
+    let within (thresholdX: float) (thresholdY: float) (offsetX: float) (offsetY: float) (data: Position []) =
+        data
+        |> Array.filter (fun x ->
+            Math.Abs(x.XE - offsetX) <= thresholdX / 1e3
+            && Math.Abs(x.YE - offsetY) <= thresholdY / 1e3)
+
     let normErrorRange (data: Position []) (offsetX : float) (offsetY : float) =
         data
         |> Array.map (fun x -> ((x.XE - offsetX) ** 2. + (x.YE - offsetY) ** 2.) ** 0.5)
-
-    ///<returns>Contrived entropy value from position array</returns>
-    let nextMagnitudeEntropy (data: Position [])  (offsetX : float) (offsetY : float) =
-        data
-        |> fun d -> normErrorRange d offsetX offsetY
-        |> Statistics.Entropy
-        |> fun x -> x ** 10.
 
     let applyFilter (filter: string []) (data: Position []) =
         data
@@ -369,6 +513,11 @@ module Metro =
                 | "XE" -> x.XE
                 | "YE" -> x.YE
                 | "AE" -> x.AE
+                // NaN, when the file has no value, fails every comparison but !=
+                | "TScore" -> x.TargetScore
+                | "TContrast" -> x.TargetContrast
+                | "SScore" -> x.SourceScore
+                | "SContrast" -> x.SourceContrast
                 | _ -> float x.Num
 
             let b = float filter.[2]
@@ -392,51 +541,117 @@ module Metro =
 /// Summary metrics for placement error, for comparing tools against a baseline
 module Placement =
     /// <summary>
+    /// A print's best-fit transform of its placement errors: error = shift + scale * p + rotation * (-py, px),
+    /// where p is a position relative to the center of the fitted positions. The center and shift are in mm,
+    /// like the positions and errors, and scale and rotation are ratios (mm of error per mm of position).
+    /// Count is the number of positions fitted.
+    /// </summary>
+    type Fit =
+        { Count: int
+          CenterX: float
+          CenterY: float
+          ShiftX: float
+          ShiftY: float
+          Scale: float
+          Rotation: float }
+
+    /// <summary>A fit of only a shift, such as the median error, for a print with no positions to fit</summary>
+    let translation (shiftX: float) (shiftY: float) : Fit =
+        { Count = 0
+          CenterX = 0.0
+          CenterY = 0.0
+          ShiftX = shiftX
+          ShiftY = shiftY
+          Scale = 0.0
+          Rotation = 0.0 }
+
+    /// <summary>
     /// Placement error summary: best-fit rotation in µrad (counter-clockwise positive in stage
-    /// coordinates) and the direction of the error spread's major axis in degrees. Values that
-    /// can't be computed (too few positions) are NaN.
+    /// coordinates), best-fit scale in ppm, the direction of the error spread's major axis in
+    /// degrees, and the 3σ of the X and Y errors left after removing the fit, in µm. Values that
+    /// can't be computed (too few positions) are NaN. Fit is the fitted transform itself.
     /// </summary>
     type Summary =
         { Rotation: float
-          MajorAxisAngle: float }
+          Scale: float
+          MajorAxisAngle: float
+          ResidualX3Sigma: float
+          ResidualY3Sigma: float
+          Fit: Fit }
 
     /// <summary>
-    /// Fits translation and rotation to the placement errors by least squares,
-    /// and finds the direction of the error spread's major axis
+    /// Fits translation, rotation and isotropic scale to the placement errors by least squares.
+    /// With fewer than two positions, or every position at one point, only the translation is fitted.
+    /// </summary>
+    let fit (data: Metro.Position []) : Fit =
+        let n = data.Length
+
+        if n = 0 then
+            translation 0.0 0.0
+        else
+            let meanX = data |> Array.averageBy (fun p -> p.XE)
+            let meanY = data |> Array.averageBy (fun p -> p.YE)
+
+            // Positions relative to their centroid, so rotation and scale don't mix with translation
+            let cx = data |> Array.averageBy (fun p -> p.X)
+            let cy = data |> Array.averageBy (fun p -> p.Y)
+            let mutable spread = 0.0
+            let mutable sNum = 0.0
+            let mutable tNum = 0.0
+
+            for p in data do
+                let px, py = p.X - cx, p.Y - cy
+                let dx, dy = p.XE - meanX, p.YE - meanY
+                spread <- spread + px * px + py * py
+                sNum <- sNum + dx * px + dy * py
+                tNum <- tNum + dy * px - dx * py
+
+            // Linearised similarity fit. The scale and rotation terms are independent of each other.
+            let s, theta = if spread > 1e-12 then sNum / spread, tNum / spread else 0.0, 0.0
+
+            { Count = n
+              CenterX = cx
+              CenterY = cy
+              ShiftX = meanX
+              ShiftY = meanY
+              Scale = s
+              Rotation = theta }
+
+    /// <summary>The positions with the fitted transform subtracted from their errors</summary>
+    let removeFit (f: Fit) (data: Metro.Position []) : Metro.Position [] =
+        data
+        |> Array.map (fun p ->
+            let px, py = p.X - f.CenterX, p.Y - f.CenterY
+
+            { p with
+                XE = p.XE - (f.ShiftX + f.Scale * px - f.Rotation * py)
+                YE = p.YE - (f.ShiftY + f.Scale * py + f.Rotation * px) })
+
+    let private threeSigma (values: float []) =
+        if values.Length < 2 then nan else 3.0 * Statistics.StandardDeviation values
+
+    /// <summary>
+    /// Fits translation, rotation and scale to the placement errors by least squares, finds the
+    /// direction of the error spread's major axis, and the spread of the errors the fit leaves
     /// </summary>
     let summarize (data: Metro.Position []) : Summary =
         let n = data.Length
+        let f = fit data
 
         if n < 2 then
             { Rotation = nan
-              MajorAxisAngle = nan }
+              Scale = nan
+              MajorAxisAngle = nan
+              ResidualX3Sigma = nan
+              ResidualY3Sigma = nan
+              Fit = f }
         else
-            // Errors in µm, positions in mm
+            // Errors in µm
             let ex = data |> Array.map (fun p -> p.XE * 1e3)
             let ey = data |> Array.map (fun p -> p.YE * 1e3)
-            let meanX = Array.average ex
-            let meanY = Array.average ey
-            let dx = ex |> Array.map (fun e -> e - meanX)
-            let dy = ey |> Array.map (fun e -> e - meanY)
 
-            // Positions relative to their centroid, so rotation doesn't mix with translation
-            let cx = data |> Array.averageBy (fun p -> p.X)
-            let cy = data |> Array.averageBy (fun p -> p.Y)
-            let px = data |> Array.map (fun p -> p.X - cx)
-            let py = data |> Array.map (fun p -> p.Y - cy)
-            let spread = Array.fold2 (fun acc x y -> acc + x * x + y * y) 0.0 px py
-
-            // Linearised rotation fit: d = theta * (-py, px), in µm/mm
-            let theta =
-                if spread > 1e-12 then
-                    let mutable tNum = 0.0
-
-                    for i in 0 .. n - 1 do
-                        tNum <- tNum + dy.[i] * px.[i] - dx.[i] * py.[i]
-
-                    tNum / spread
-                else
-                    nan
+            // No rotation or scale when every position is at one point
+            let spread = data |> Array.sumBy (fun p -> (p.X - f.CenterX) ** 2.0 + (p.Y - f.CenterY) ** 2.0)
 
             // Major axis of the error spread, from the 2x2 covariance matrix
             let a = Statistics.Variance ex
@@ -450,9 +665,46 @@ module Placement =
                 else
                     0.5 * Math.Atan2(2.0 * b, a - c) * 180.0 / Math.PI
 
-            // µm/mm is 1e-3, so x1000 gives µrad
-            { Rotation = theta * 1e3
-              MajorAxisAngle = majorAxis }
+            let residuals = removeFit f data
+
+            // Ratios x1e6 give µrad and ppm
+            { Rotation = if spread > 1e-12 then f.Rotation * 1e6 else nan
+              Scale = if spread > 1e-12 then f.Scale * 1e6 else nan
+              MajorAxisAngle = majorAxis
+              ResidualX3Sigma = residuals |> Array.map (fun p -> p.XE * 1e3) |> threeSigma
+              ResidualY3Sigma = residuals |> Array.map (fun p -> p.YE * 1e3) |> threeSigma
+              Fit = f }
+
+    /// <summary>
+    /// Removes one print's fitted transform, for the print plots. The transform is fitted to the
+    /// positions within the thresholds (µm) of the print's own median error, so a print's
+    /// systematic shift can't keep its positions out of the fit, and positions far from the rest
+    /// can't skew it. With nothing to fit, the median error is removed instead.
+    /// </summary>
+    /// <returns>
+    /// The summary of the fitted positions, with its fit the transform that was removed and its
+    /// residual 3σ taken from the returned positions, and the positions whose error left by the
+    /// transform is within the thresholds of zero
+    /// </returns>
+    let removePrintFit (thresholdX: float) (thresholdY: float) (data: Metro.Position []) : Summary * Metro.Position [] =
+        let median (values: float []) =
+            let kept = values |> Array.filter (Double.IsNaN >> not)
+            if kept.Length = 0 then 0.0 else Statistics.Median kept
+
+        let medianX = data |> Array.map (fun p -> p.XE) |> median
+        let medianY = data |> Array.map (fun p -> p.YE) |> median
+        let s = Metro.within thresholdX thresholdY medianX medianY data |> summarize
+        let f = if s.Fit.Count = 0 then translation medianX medianY else s.Fit
+
+        let passing =
+            removeFit f data
+            |> Metro.within thresholdX thresholdY 0.0 0.0
+
+        { s with
+            Fit = f
+            ResidualX3Sigma = passing |> Array.map (fun p -> p.XE * 1e3) |> threeSigma
+            ResidualY3Sigma = passing |> Array.map (fun p -> p.YE * 1e3) |> threeSigma },
+        passing
 
 module Zed =
     type Axes =
