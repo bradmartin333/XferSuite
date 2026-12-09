@@ -63,7 +63,7 @@ module Metro =
     let CSVschemaSingleAPR2021 =
         "Inline_Trial\tImage_Number\tX_Position\tY_Position\tStamp_R\tStamp_C\tX_error\tY_error\tYield_Measure\tAlignment_Measure\tAngle_error\tTarget_Score\tTarget_Contrast\tSource_Score\tSource_Contrast"
 
-    /// Columns every file needs. Others, like Inline_Trial and the scores, are allowed but not read.
+    /// Columns every file needs. Others, like Inline_Trial, are allowed but not read.
     let requiredColumns =
         [| "Image_Number"
            "X_Position"
@@ -84,6 +84,14 @@ module Metro =
            "Target_R"
            "Target_C" |]
 
+    /// Columns some files have, with how well each target and source image was found.
+    /// Each is read when the header has it, and is NaN in a position when it doesn't.
+    let qualityColumns =
+        [| "Target_Score"
+           "Target_Contrast"
+           "Source_Score"
+           "Source_Contrast" |]
+
     /// Where each field is in a row, read from the file's header
     type Layout =
         { Num: int
@@ -98,8 +106,16 @@ module Metro =
           Yld: int
           Aln: int
           AE: int
-          /// The number of columns a row needs to hold every field
+          /// Target score, target contrast, source score and source contrast, each None
+          /// when the file doesn't have it
+          Quality: int option []
+          /// The number of columns a row needs to hold every required field
           Width: int }
+
+    /// <returns>The quality columns a layout has, in the order of qualityColumns</returns>
+    let presentQuality (layout: Layout) =
+        Array.zip qualityColumns layout.Quality
+        |> Array.choose (fun (name, i) -> i |> Option.map (fun _ -> name))
 
     /// <summary>Finds the columns in a header line, in any order and among any others</summary>
     /// <returns>The layout, or the names of the columns the header is missing</returns>
@@ -151,6 +167,7 @@ module Metro =
                   Yld = at "Yield_Measure"
                   Aln = at "Alignment_Measure"
                   AE = at "Angle_error"
+                  Quality = qualityColumns |> Array.map index.TryFind
                   Width = Array.max used + 1 }
 
     /// <returns>
@@ -192,7 +209,25 @@ module Metro =
           YE: float
           Yld: string
           mutable Aln: string
-          AE: float }
+          AE: float
+          /// NaN in this and the other quality fields when the file doesn't have the column
+          /// or the row's value can't be read
+          TargetScore: float
+          TargetContrast: float
+          SourceScore: float
+          SourceContrast: float }
+
+    /// <summary>
+    /// Reads an optional number. A missing column or a bad value only loses that value,
+    /// not the row, so it's NaN instead of an error.
+    /// </summary>
+    let private optionalFloat (columns: string []) (index: int option) =
+        match index with
+        | Some i when i < columns.Length ->
+            match Double.TryParse(columns.[i].Trim(), Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture) with
+            | true, value -> value
+            | _ -> nan
+        | _ -> nan
 
     let toPosition (layout: Layout) (csvData: string) =
         let columns = csvData.Split('\t')
@@ -201,6 +236,8 @@ module Metro =
             match layout.Print with
             | Some (rr, rc, r, c) -> int columns.[rr], int columns.[rc], int columns.[r], int columns.[c]
             | None -> 1, 1, 1, 1
+
+        let quality i = optionalFloat columns layout.Quality.[i]
 
         { Num = int columns.[layout.Num]
           X = float columns.[layout.X]
@@ -216,7 +253,11 @@ module Metro =
           // The files pad PASS, FAIL and NA with spaces
           Yld = columns.[layout.Yld].Trim()
           Aln = columns.[layout.Aln].Trim()
-          AE = float columns.[layout.AE] }
+          AE = float columns.[layout.AE]
+          TargetScore = quality 0
+          TargetContrast = quality 1
+          SourceScore = quality 2
+          SourceContrast = quality 3 }
 
     /// <returns>
     /// The position in a data row, or None if the row is cut short or has a value
@@ -232,10 +273,12 @@ module Metro =
             | :? FormatException
             | :? OverflowException -> None
 
-    /// Positions read from a file, and the number of rows that couldn't be read
+    /// Positions read from a file, the number of rows that couldn't be read, and the
+    /// quality columns the file has
     type ReadResult =
         { Positions: Position []
-          Skipped: int }
+          Skipped: int
+          Quality: string [] }
 
     /// <summary>
     /// Reads every data row of a file. Rows that can't be read, like a last line that
@@ -251,13 +294,14 @@ module Metro =
 
         // Find the columns from this file's own header so earlier files can't affect parsing.
         // A file whose header is missing columns has no row that can be read.
-        let parsed =
+        let parsed, quality =
             match (if data.Length > 0 then readHeader data.[0] else Error [||]) with
-            | Ok layout -> rows |> Array.map (tryToPosition layout)
-            | Error _ -> rows |> Array.map (fun _ -> None)
+            | Ok layout -> rows |> Array.map (tryToPosition layout), presentQuality layout
+            | Error _ -> rows |> Array.map (fun _ -> None), [||]
 
         { Positions = parsed |> Array.choose id
-          Skipped = parsed |> Array.filter Option.isNone |> Array.length }
+          Skipped = parsed |> Array.filter Option.isNone |> Array.length
+          Quality = quality }
 
     let reader (path: string) = (read path).Positions
 
@@ -302,6 +346,28 @@ module Metro =
         match groups.TryGetValue index with
         | true, positions -> positions
         | _ -> [||]
+
+    /// <returns>A position's value in one of qualityColumns</returns>
+    let quality (column: string) (p: Position) =
+        match column with
+        | "Target_Score" -> p.TargetScore
+        | "Target_Contrast" -> p.TargetContrast
+        | "Source_Score" -> p.SourceScore
+        | "Source_Contrast" -> p.SourceContrast
+        | _ -> invalidArg "column" (sprintf "%s is not a quality column" column)
+
+    /// <returns>The positions that have a value in a quality column, and those values</returns>
+    let withQuality (column: string) (data: Position []) =
+        let kept =
+            data
+            |> Array.filter (fun p -> not (Double.IsNaN(quality column p)))
+
+        kept, kept |> Array.map (quality column)
+
+    /// <returns>Distance from each position to where it should be, in microns</returns>
+    let errorDistance (data: Position []) =
+        data
+        |> Array.map (fun x -> Math.Sqrt(x.XE * x.XE + x.YE * x.YE) * 1e3)
 
     let xPos (data: Position []) = data |> Array.map (fun x -> x.X)
 
@@ -369,6 +435,11 @@ module Metro =
                 | "XE" -> x.XE
                 | "YE" -> x.YE
                 | "AE" -> x.AE
+                // NaN, when the file has no value, fails every comparison but !=
+                | "TScore" -> x.TargetScore
+                | "TContrast" -> x.TargetContrast
+                | "SScore" -> x.SourceScore
+                | "SContrast" -> x.SourceContrast
                 | _ -> float x.Num
 
             let b = float filter.[2]

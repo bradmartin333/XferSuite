@@ -124,6 +124,18 @@ namespace XferSuite.Apps.InlinePositions
         private IDictionary<string, Metro.Position[]> _PassByPrint;
         readonly List<string> _Prints = new List<string>();
 
+        /// <summary>The data filter field for each quality column</summary>
+        private static readonly Dictionary<string, string> QualityFilterFields = new Dictionary<string, string>
+        {
+            { "Target_Score", "TScore" },
+            { "Target_Contrast", "TContrast" },
+            { "Source_Score", "SScore" },
+            { "Source_Contrast", "SContrast" },
+        };
+
+        /// <summary>The quality columns the file has, in the order of the Quality tab's list</summary>
+        private readonly string[] _Quality;
+
         public MetroGraphs(string path)
         {
             InitializeComponent();
@@ -131,8 +143,29 @@ namespace XferSuite.Apps.InlinePositions
             _Path = path;
             Metro.ReadResult result = Metro.read(_Path);
             _Raw = result.Positions;
+            _Quality = result.Quality;
+
+            if (_Quality.Length == 0)
+                tabControl.TabPages.Remove(tabPageQuality);
+            else
+            {
+                foreach (string column in _Quality)
+                {
+                    comboQuality.Items.Add(column.Replace('_', ' '));
+                    Field.Items.Add(QualityFilterFields[column]);
+                }
+                // Set before the data is plotted, so this doesn't plot it early
+                comboQuality.SelectedIndexChanged -= ComboQuality_SelectedIndexChanged;
+                comboQuality.SelectedIndex = 0;
+                comboQuality.SelectedIndexChanged += ComboQuality_SelectedIndexChanged;
+            }
+
             _ = InitializeData();
-            Utility.ResizeRedraw.Attach(this, MakeScatterPlot);
+            Utility.ResizeRedraw.Attach(this, () =>
+            {
+                MakeScatterPlot();
+                MakeQualityPlots();
+            });
 
             if (result.Skipped > 0)
                 Shown += (sender, e) => MessageBox.Show(
@@ -168,6 +201,69 @@ namespace XferSuite.Apps.InlinePositions
             MakeErrorPlots();
             MakeSigmaPlots();
             MakeYieldPlot();
+            MakeQualityPlots();
+        }
+
+        private void ComboQuality_SelectedIndexChanged(object sender, EventArgs e) => MakeQualityPlots();
+
+        /// <summary>
+        /// A wafer map coloured by the chosen quality column, and that column against
+        /// placement error, to see whether poorly found images explain the outliers
+        /// </summary>
+        private void MakeQualityPlots()
+        {
+            if (_Quality.Length == 0 || comboQuality.SelectedIndex < 0) return;
+            string column = _Quality[comboQuality.SelectedIndex];
+            string label = column.Replace('_', ' ');
+
+            // Missing positions are left out: the files give them 999 in every column
+            var mapData = Metro.withQuality(column, _Data);
+            Metro.Position[] mapped = mapData.Item1;
+            double[] mapValues = mapData.Item2;
+
+            PlotModel map = new PlotModel() { TitleFontSize = 15 };
+            map.Axes.Add(new LinearColorAxis()
+            {
+                Position = AxisPosition.Right,
+                Palette = OxyPalettes.Viridis(200),
+                Title = label,
+            });
+            ScatterSeries mapSeries = new ScatterSeries()
+            {
+                MarkerType = MarkerType.Circle,
+                MarkerSize = _PointSize,
+                TrackerFormatString = "{1}: {2:0.###}\n{3}: {4:0.###}\n" + label + ": {Value:0.####}",
+            };
+            double[] x = Metro.xPos(mapped);
+            double[] y = Metro.yPos(mapped);
+            for (int i = 0; i < mapped.Length; i++)
+                mapSeries.Points.Add(new ScatterPoint(x[i], y[i], double.NaN, mapValues[i]));
+            map.Series.Add(mapSeries);
+            AddPositionAxes(map, qualityMapPlot);
+            map.Title = mapped.Length == 0
+                ? "No data"
+                : string.Format("Median {0}: {1}", label, Stats.median(mapValues));
+            qualityMapPlot.Model = map;
+
+            PlotModel error = new PlotModel() { TitleFontSize = 15 };
+            AddQualityErrorSeries(error, column, _Pass, OxyColors.Blue, "Pass");
+            AddQualityErrorSeries(error, column, _Fail, OxyColors.Gold, "Fail");
+            error.Axes.Add(new LinearAxis() { Position = AxisPosition.Bottom, Title = label });
+            error.Axes.Add(new LinearAxis() { Position = AxisPosition.Left, Title = "Error Distance (microns)" });
+            error.Legends.Add(new OxyPlot.Legends.Legend() { LegendPosition = OxyPlot.Legends.LegendPosition.TopRight });
+            error.Title = string.Format("{0} vs Placement Error", label);
+            qualityErrorPlot.Model = error;
+        }
+
+        private static void AddQualityErrorSeries(PlotModel model, string column, Metro.Position[] data, OxyColor color, string title)
+        {
+            var withValues = Metro.withQuality(column, data);
+            double[] distances = Metro.errorDistance(withValues.Item1);
+            double[] values = withValues.Item2;
+            ScatterSeries series = new ScatterSeries() { MarkerType = MarkerType.Circle, MarkerFill = color, MarkerSize = 2, Title = title };
+            for (int i = 0; i < values.Length; i++)
+                series.Points.Add(new ScatterPoint(values[i], distances[i]));
+            model.Series.Add(series);
         }
 
         private void MakeScatterPlot()
@@ -205,6 +301,17 @@ namespace XferSuite.Apps.InlinePositions
             }
             scatter.Series.Add(missingSeries);
 
+            AddPositionAxes(scatter, scatterPlot);
+            scatter.Title = string.Format("{0} Pass   {1} Fail   {2} Missing", _scoredData.Item2.Length, _scoredData.Item1.Length, _Missing.Length);
+            scatterPlot.Model = scatter;
+        }
+
+        /// <summary>
+        /// Adds X and Y position axes that fit the positions that weren't missing, with the
+        /// same scale on both, so the wafer isn't stretched to the shape of the plot
+        /// </summary>
+        private void AddPositionAxes(PlotModel model, PlotView view)
+        {
             LinearAxis myXaxis = new LinearAxis()
             {
                 Position = AxisPosition.Bottom,
@@ -235,7 +342,7 @@ namespace XferSuite.Apps.InlinePositions
             var yMin = yPositions.Length > 0 ? yPositions.Min() - 1 : -1;
             var yMax = yPositions.Length > 0 ? yPositions.Max() + 1 : 1;
 
-            double plotAspectRatio = (double)scatterPlot.Width / scatterPlot.Height;
+            double plotAspectRatio = (double)view.Width / view.Height;
             double dataAspectRatio = (xMax - xMin) / (yMax - yMin);
 
             if (dataAspectRatio > plotAspectRatio)
@@ -258,10 +365,8 @@ namespace XferSuite.Apps.InlinePositions
             myYaxis.Minimum = yMin;
             myYaxis.Maximum = yMax;
 
-            scatter.Axes.Add(myXaxis);
-            scatter.Axes.Add(myYaxis);
-            scatter.Title = string.Format("{0} Pass   {1} Fail   {2} Missing", _scoredData.Item2.Length, _scoredData.Item1.Length, _Missing.Length);
-            scatterPlot.Model = scatter;
+            model.Axes.Add(myXaxis);
+            model.Axes.Add(myYaxis);
         }
 
         private void MakeErrorScatterPlot()

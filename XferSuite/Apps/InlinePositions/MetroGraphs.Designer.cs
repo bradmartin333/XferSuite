@@ -50,6 +50,11 @@ namespace XferSuite.Apps.InlinePositions
             this.sigmaPlotY = new OxyPlot.WindowsForms.PlotView();
             this.tabPage5 = new System.Windows.Forms.TabPage();
             this.yieldPlot = new OxyPlot.WindowsForms.PlotView();
+            this.tabPageQuality = new System.Windows.Forms.TabPage();
+            this.tableLayoutPanelQuality = new System.Windows.Forms.TableLayoutPanel();
+            this.comboQuality = new System.Windows.Forms.ComboBox();
+            this.qualityMapPlot = new OxyPlot.WindowsForms.PlotView();
+            this.qualityErrorPlot = new OxyPlot.WindowsForms.PlotView();
             this.tabPage6 = new System.Windows.Forms.TabPage();
             this.tableLayoutPanelTools = new System.Windows.Forms.TableLayoutPanel();
             this.btnSaveSummary = new System.Windows.Forms.Button();
@@ -70,6 +75,8 @@ namespace XferSuite.Apps.InlinePositions
             this.tabPage4.SuspendLayout();
             this.tableLayoutPanel4.SuspendLayout();
             this.tabPage5.SuspendLayout();
+            this.tabPageQuality.SuspendLayout();
+            this.tableLayoutPanelQuality.SuspendLayout();
             this.tabPage6.SuspendLayout();
             this.tableLayoutPanelTools.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.dataGridView)).BeginInit();
@@ -82,6 +89,7 @@ namespace XferSuite.Apps.InlinePositions
             this.tabControl.Controls.Add(this.tabPage3);
             this.tabControl.Controls.Add(this.tabPage4);
             this.tabControl.Controls.Add(this.tabPage5);
+            this.tabControl.Controls.Add(this.tabPageQuality);
             this.tabControl.Controls.Add(this.tabPage6);
             this.tabControl.Dock = System.Windows.Forms.DockStyle.Fill;
             this.tabControl.Location = new System.Drawing.Point(0, 0);
@@ -330,14 +338,77 @@ namespace XferSuite.Apps.InlinePositions
             this.yieldPlot.ZoomHorizontalCursor = System.Windows.Forms.Cursors.SizeWE;
             this.yieldPlot.ZoomRectangleCursor = System.Windows.Forms.Cursors.SizeNWSE;
             this.yieldPlot.ZoomVerticalCursor = System.Windows.Forms.Cursors.SizeNS;
-            // 
+            //
+            // tabPageQuality
+            //
+            this.tabPageQuality.Controls.Add(this.tableLayoutPanelQuality);
+            this.tabPageQuality.Location = new System.Drawing.Point(4, 22);
+            this.tabPageQuality.Name = "tabPageQuality";
+            this.tabPageQuality.Size = new System.Drawing.Size(851, 355);
+            this.tabPageQuality.TabIndex = 5;
+            this.tabPageQuality.Text = "Quality";
+            this.tabPageQuality.UseVisualStyleBackColor = true;
+            //
+            // tableLayoutPanelQuality
+            //
+            this.tableLayoutPanelQuality.ColumnCount = 2;
+            this.tableLayoutPanelQuality.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
+            this.tableLayoutPanelQuality.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
+            this.tableLayoutPanelQuality.Controls.Add(this.comboQuality, 0, 0);
+            this.tableLayoutPanelQuality.Controls.Add(this.qualityMapPlot, 0, 1);
+            this.tableLayoutPanelQuality.Controls.Add(this.qualityErrorPlot, 1, 1);
+            this.tableLayoutPanelQuality.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.tableLayoutPanelQuality.Location = new System.Drawing.Point(0, 0);
+            this.tableLayoutPanelQuality.Name = "tableLayoutPanelQuality";
+            this.tableLayoutPanelQuality.RowCount = 2;
+            this.tableLayoutPanelQuality.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            this.tableLayoutPanelQuality.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.tableLayoutPanelQuality.Size = new System.Drawing.Size(851, 355);
+            this.tableLayoutPanelQuality.TabIndex = 0;
+            //
+            // comboQuality
+            //
+            this.comboQuality.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.comboQuality.FormattingEnabled = true;
+            this.comboQuality.Location = new System.Drawing.Point(3, 3);
+            this.comboQuality.Name = "comboQuality";
+            this.comboQuality.Size = new System.Drawing.Size(160, 21);
+            this.comboQuality.TabIndex = 0;
+            this.comboQuality.SelectedIndexChanged += new System.EventHandler(this.ComboQuality_SelectedIndexChanged);
+            //
+            // qualityMapPlot
+            //
+            this.qualityMapPlot.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.qualityMapPlot.Location = new System.Drawing.Point(3, 30);
+            this.qualityMapPlot.Name = "qualityMapPlot";
+            this.qualityMapPlot.PanCursor = System.Windows.Forms.Cursors.Hand;
+            this.qualityMapPlot.Size = new System.Drawing.Size(419, 322);
+            this.qualityMapPlot.TabIndex = 1;
+            this.qualityMapPlot.Text = "Quality Map Plot";
+            this.qualityMapPlot.ZoomHorizontalCursor = System.Windows.Forms.Cursors.SizeWE;
+            this.qualityMapPlot.ZoomRectangleCursor = System.Windows.Forms.Cursors.SizeNWSE;
+            this.qualityMapPlot.ZoomVerticalCursor = System.Windows.Forms.Cursors.SizeNS;
+            //
+            // qualityErrorPlot
+            //
+            this.qualityErrorPlot.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.qualityErrorPlot.Location = new System.Drawing.Point(428, 30);
+            this.qualityErrorPlot.Name = "qualityErrorPlot";
+            this.qualityErrorPlot.PanCursor = System.Windows.Forms.Cursors.Hand;
+            this.qualityErrorPlot.Size = new System.Drawing.Size(420, 322);
+            this.qualityErrorPlot.TabIndex = 2;
+            this.qualityErrorPlot.Text = "Quality Error Plot";
+            this.qualityErrorPlot.ZoomHorizontalCursor = System.Windows.Forms.Cursors.SizeWE;
+            this.qualityErrorPlot.ZoomRectangleCursor = System.Windows.Forms.Cursors.SizeNWSE;
+            this.qualityErrorPlot.ZoomVerticalCursor = System.Windows.Forms.Cursors.SizeNS;
+            //
             // tabPage6
-            // 
+            //
             this.tabPage6.Controls.Add(this.tableLayoutPanelTools);
             this.tabPage6.Location = new System.Drawing.Point(4, 22);
             this.tabPage6.Name = "tabPage6";
             this.tabPage6.Size = new System.Drawing.Size(851, 355);
-            this.tabPage6.TabIndex = 5;
+            this.tabPage6.TabIndex = 6;
             this.tabPage6.Text = "Tools";
             this.tabPage6.UseVisualStyleBackColor = true;
             // 
@@ -488,6 +559,9 @@ namespace XferSuite.Apps.InlinePositions
             this.tabPage4.ResumeLayout(false);
             this.tableLayoutPanel4.ResumeLayout(false);
             this.tabPage5.ResumeLayout(false);
+            this.tabPageQuality.ResumeLayout(false);
+            this.tableLayoutPanelQuality.ResumeLayout(false);
+            this.tableLayoutPanelQuality.PerformLayout();
             this.tabPage6.ResumeLayout(false);
             this.tabPage6.PerformLayout();
             this.tableLayoutPanelTools.ResumeLayout(false);
@@ -519,6 +593,11 @@ namespace XferSuite.Apps.InlinePositions
         private OxyPlot.WindowsForms.PlotView sigmaPlotX;
         private OxyPlot.WindowsForms.PlotView sigmaPlotY;
         private OxyPlot.WindowsForms.PlotView yieldPlot;
+        private System.Windows.Forms.TabPage tabPageQuality;
+        private System.Windows.Forms.TableLayoutPanel tableLayoutPanelQuality;
+        private System.Windows.Forms.ComboBox comboQuality;
+        private OxyPlot.WindowsForms.PlotView qualityMapPlot;
+        private OxyPlot.WindowsForms.PlotView qualityErrorPlot;
         private System.Windows.Forms.TabPage tabPage6;
         private System.Windows.Forms.Button btnSaveSummary;
         private System.Windows.Forms.Button btnShowFingerprintPlots;
