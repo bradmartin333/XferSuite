@@ -289,7 +289,6 @@ namespace XferSuite.Apps.InlinePositions
 
             // Every print's entropy, not just the shown ones', so a value doesn't change with the selection
             _Entropy = chkEntropy.Checked ? PrintEntropy(type, printData, xErrorMedian, yErrorMedian) : null;
-            PrintList.Invalidate();
 
             List<int> shown = ShownPrints();
 
@@ -450,7 +449,7 @@ namespace XferSuite.Apps.InlinePositions
             PrintList.Invalidate();
         }
 
-        /// <summary>Draws each print with a picture of its rotation, and the value</summary>
+        /// <summary>Draws each print with a picture of its rotation, and the rotation</summary>
         private void PrintList_DrawItem(object sender, DrawItemEventArgs e)
         {
             if (e.Index < 0) return;
@@ -463,8 +462,6 @@ namespace XferSuite.Apps.InlinePositions
             {
                 Placement.Summary s = _Summaries[e.Index];
                 string stats = StatsTable.Format(s.Rotation, "F1") + " µrad";
-                if (_Entropy != null && e.Index < _Entropy.Length)
-                    stats += "   Entropy " + StatsTable.Format(_Entropy[e.Index], "F3");
                 Point text = new Point(glyph.Right + 4, e.Bounds.Y + (e.Bounds.Height - 2 * e.Font.Height) / 2);
                 if (_ResidualRotation != null && e.Index < _ResidualRotation.Length)
                     PrintGlyph.DrawCorrected(e.Graphics, glyph, s.Rotation, _ResidualRotation[e.Index], _MaxRotation, e.ForeColor, selected);
