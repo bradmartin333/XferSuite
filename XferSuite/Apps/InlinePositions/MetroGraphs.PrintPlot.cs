@@ -98,6 +98,23 @@ namespace XferSuite.Apps.InlinePositions
             }
         }
 
+        private bool _RemoveFittedTransform = false;
+        [
+            Category("User Parameters"),
+            Description("Fit each print's shift, rotation and scale to its placement errors and subtract them, so the vectors, pass/fail and the print list show only the error the transform can't explain"),
+            DisplayName("Print Remove Fitted Transform")
+        ]
+        public bool RemoveFittedTransform
+        {
+            get => _RemoveFittedTransform;
+            set
+            {
+                _RemoveFittedTransform = value;
+                SizePrintList();
+                MakePrintPlot();
+            }
+        }
+
         private const string Vectors = "Vectors";
         private const string Angle = "Angle";
 
@@ -211,12 +228,6 @@ namespace XferSuite.Apps.InlinePositions
 
         private void ChkEntropy_CheckedChanged(object sender, EventArgs e) => MakePrintPlot();
 
-        private void ChkRemoveFit_CheckedChanged(object sender, EventArgs e)
-        {
-            SizePrintList();
-            MakePrintPlot();
-        }
-
         /// <summary>Height of a print list entry, for its picture</summary>
         private const int MinPrintItemHeight = 36;
 
@@ -226,7 +237,7 @@ namespace XferSuite.Apps.InlinePositions
         /// </summary>
         private void SizePrintList()
         {
-            int lines = chkRemoveFit.Checked ? 3 : 2;
+            int lines = RemoveFittedTransform ? 3 : 2;
             PrintList.ItemHeight = Math.Max(MinPrintItemHeight, lines * PrintList.Font.Height + 6);
             PrintList.Invalidate();
         }
@@ -266,7 +277,7 @@ namespace XferSuite.Apps.InlinePositions
             // Each print's transform is fitted to its passing positions, so failed prints don't skew it
             UpdateStats(Metro.groupByPrint(passing));
 
-            if (chkRemoveFit.Checked)
+            if (RemoveFittedTransform)
             {
                 // The vectors, pass/fail and entropy then use the error each print's transform leaves,
                 // and the thresholds are centered on zero
@@ -458,7 +469,7 @@ namespace XferSuite.Apps.InlinePositions
                 string stats = StatsTable.Format(s.Rotation, "F1") + " µrad";
                 if (_Entropy != null && e.Index < _Entropy.Length)
                     stats += "   Entropy " + StatsTable.Format(_Entropy[e.Index], "F3");
-                string[] lines = chkRemoveFit.Checked
+                string[] lines = RemoveFittedTransform
                     ? new[] { label, stats, string.Format("Residual 3σ X {0}  Y {1} µm",
                         StatsTable.Format(s.ResidualX3Sigma, "F2"), StatsTable.Format(s.ResidualY3Sigma, "F2")) }
                     : new[] { label, stats };
@@ -491,7 +502,7 @@ namespace XferSuite.Apps.InlinePositions
                     "Print Threshold X (µm)\t" + PrintThresholdX,
                     "Print Threshold Y (µm)\t" + PrintThresholdY,
                     "Remove Median Error\t" + RemoveMedianError,
-                    "Remove Fitted Transform\t" + chkRemoveFit.Checked,
+                    "Remove Fitted Transform\t" + RemoveFittedTransform,
                 },
                 headers.ToArray(),
                 _Summaries.Select((s, i) =>
@@ -516,7 +527,7 @@ namespace XferSuite.Apps.InlinePositions
             string type = PlotType;
             if (type == null || printPlot.Model == null) return;
             string name = type == Vectors ? "Fingerprint" : type == Angle ? "Angleprint" : type.Replace("_", "");
-            if (chkRemoveFit.Checked && (type == Vectors || type == Angle)) name += "Residual";
+            if (RemoveFittedTransform && (type == Vectors || type == Angle)) name += "Residual";
             if (_Entropy != null) name += "Entropy";
 
             using (SaveFileDialog saveFileDialog = new SaveFileDialog())
@@ -564,7 +575,7 @@ namespace XferSuite.Apps.InlinePositions
             );
 
             arrows.AddArrow(fromP, toP, arrowheadA, arrowheadB, color,
-                info + Environment.NewLine + (chkRemoveFit.Checked ? "Residual" : "Error") +
+                info + Environment.NewLine + (RemoveFittedTransform ? "Residual" : "Error") +
                 ": (" + vector.XE + ", " + vector.YE + ")");
         }
 

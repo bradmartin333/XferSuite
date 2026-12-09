@@ -55,7 +55,6 @@ namespace XferSuite.Apps.InlinePositions
             this.comboPlotType = new System.Windows.Forms.ComboBox();
             this.printPlot = new OxyPlot.WindowsForms.PlotView();
             this.chkEntropy = new System.Windows.Forms.CheckBox();
-            this.chkRemoveFit = new System.Windows.Forms.CheckBox();
             this.PrintList = new System.Windows.Forms.ListBox();
             this.btnSavePlot = new System.Windows.Forms.Button();
             this.btnCopyStats = new System.Windows.Forms.Button();
@@ -358,16 +357,14 @@ namespace XferSuite.Apps.InlinePositions
             this.tableLayoutPanelQuality.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.tableLayoutPanelQuality.Controls.Add(this.comboPlotType, 0, 0);
             this.tableLayoutPanelQuality.Controls.Add(this.chkEntropy, 0, 1);
-            this.tableLayoutPanelQuality.Controls.Add(this.chkRemoveFit, 0, 2);
-            this.tableLayoutPanelQuality.Controls.Add(this.PrintList, 0, 3);
-            this.tableLayoutPanelQuality.Controls.Add(this.btnSavePlot, 0, 4);
-            this.tableLayoutPanelQuality.Controls.Add(this.btnCopyStats, 0, 5);
+            this.tableLayoutPanelQuality.Controls.Add(this.PrintList, 0, 2);
+            this.tableLayoutPanelQuality.Controls.Add(this.btnSavePlot, 0, 3);
+            this.tableLayoutPanelQuality.Controls.Add(this.btnCopyStats, 0, 4);
             this.tableLayoutPanelQuality.Controls.Add(this.printPlot, 1, 0);
             this.tableLayoutPanelQuality.Dock = System.Windows.Forms.DockStyle.Fill;
             this.tableLayoutPanelQuality.Location = new System.Drawing.Point(0, 0);
             this.tableLayoutPanelQuality.Name = "tableLayoutPanelQuality";
-            this.tableLayoutPanelQuality.RowCount = 6;
-            this.tableLayoutPanelQuality.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            this.tableLayoutPanelQuality.RowCount = 5;
             this.tableLayoutPanelQuality.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.tableLayoutPanelQuality.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.tableLayoutPanelQuality.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
@@ -398,18 +395,6 @@ namespace XferSuite.Apps.InlinePositions
             this.chkEntropy.Text = "Color prints by entropy";
             this.chkEntropy.UseVisualStyleBackColor = true;
             this.chkEntropy.CheckedChanged += new System.EventHandler(this.ChkEntropy_CheckedChanged);
-            //
-            // chkRemoveFit
-            //
-            this.chkRemoveFit.Anchor = System.Windows.Forms.AnchorStyles.Left;
-            this.chkRemoveFit.AutoSize = true;
-            this.chkRemoveFit.Location = new System.Drawing.Point(3, 53);
-            this.chkRemoveFit.Name = "chkRemoveFit";
-            this.chkRemoveFit.Size = new System.Drawing.Size(196, 17);
-            this.chkRemoveFit.TabIndex = 1;
-            this.chkRemoveFit.Text = "Remove each print's fitted transform";
-            this.chkRemoveFit.UseVisualStyleBackColor = true;
-            this.chkRemoveFit.CheckedChanged += new System.EventHandler(this.ChkRemoveFit_CheckedChanged);
             //
             // PrintList
             //
@@ -461,7 +446,7 @@ namespace XferSuite.Apps.InlinePositions
             this.printPlot.Location = new System.Drawing.Point(243, 33);
             this.printPlot.Name = "printPlot";
             this.printPlot.PanCursor = System.Windows.Forms.Cursors.Hand;
-            this.tableLayoutPanelQuality.SetRowSpan(this.printPlot, 6);
+            this.tableLayoutPanelQuality.SetRowSpan(this.printPlot, 5);
             this.printPlot.Size = new System.Drawing.Size(605, 319);
             this.printPlot.TabIndex = 3;
             this.printPlot.Text = "Print Plot";
@@ -639,7 +624,6 @@ namespace XferSuite.Apps.InlinePositions
         private System.Windows.Forms.TabPage tabPage6;
         private System.Windows.Forms.Button btnSaveSummary;
         private System.Windows.Forms.CheckBox chkEntropy;
-        private System.Windows.Forms.CheckBox chkRemoveFit;
         private System.Windows.Forms.ListBox PrintList;
         private System.Windows.Forms.Button btnSavePlot;
         private System.Windows.Forms.Button btnCopyStats;
