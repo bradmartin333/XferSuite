@@ -28,31 +28,6 @@ module Stats =
 
     let range (data: float []) = data.Maximum() - data.Minimum()
 
-    /// A box plot of some data: whiskers reach the furthest values within 1.5 IQR of the box
-    type BoxSummary =
-        { LowerWhisker: float
-          Q1: float
-          Median: float
-          Q3: float
-          UpperWhisker: float
-          Outliers: float [] }
-
-    /// <summary>The box plot of data, which must not be empty</summary>
-    let box (data: float []) =
-        let s = summary data
-        let q1, q3 = s.[1], s.[3]
-        let iqr = q3 - q1
-        let isInside x = x >= q1 - 1.5 * iqr && x <= q3 + 1.5 * iqr
-        // The median is always inside, so neither of these is empty
-        let inside = data |> Array.filter isInside
-
-        { LowerWhisker = Array.min inside
-          Q1 = q1
-          Median = s.[2]
-          Q3 = q3
-          UpperWhisker = Array.max inside
-          Outliers = data |> Array.filter (isInside >> not) }
-
 module Files =
     /// <summary>
     /// Lines of a text file, read without locking it, so a file that another program
@@ -388,37 +363,6 @@ module Metro =
             |> Array.filter (fun p -> not (Double.IsNaN(quality column p)))
 
         kept, kept |> Array.map (quality column)
-
-    /// Positions whose value in a quality column is from Low to High
-    type QualityBin =
-        { Low: float
-          High: float
-          Positions: Position [] }
-
-    /// <summary>
-    /// Splits the positions with a value in a quality column into at most count bins of
-    /// nearly equal size, lowest values first. Equal sizes, rather than equal ranges,
-    /// keep the bins full when most values are bunched together. Bins next to each
-    /// other can share a value at their edge.
-    /// </summary>
-    let qualityBins (column: string) (count: int) (data: Position []) =
-        let kept, _ = withQuality column data
-
-        if kept.Length = 0 || count < 1 then
-            [||]
-        else
-            kept
-            |> Array.sortBy (quality column)
-            |> Array.splitInto count
-            |> Array.map (fun ps ->
-                { Low = quality column ps.[0]
-                  High = quality column ps.[ps.Length - 1]
-                  Positions = ps })
-
-    /// <returns>Distance from each position to where it should be, in microns</returns>
-    let errorDistance (data: Position []) =
-        data
-        |> Array.map (fun x -> Math.Sqrt(x.XE * x.XE + x.YE * x.YE) * 1e3)
 
     let xPos (data: Position []) = data |> Array.map (fun x -> x.X)
 

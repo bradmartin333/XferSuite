@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Pushes to `master` publish a GitHub release for the new version, with the installer and its SHA-256 attached and the CHANGELOG section as release notes.
 - Each print in the Fingerprint print list now shows its best-fit rotation (µrad) of the placement error, with a small picture.
 - A "Copy Stats" button in the Fingerprint window copies every print's stats, with its region, the file name, the thresholds and whether the median error is removed.
-- Inline Positions has a Quality tab for files with the `Target_Score`, `Target_Contrast`, `Source_Score` and `Source_Contrast` columns. It shows a wafer map coloured by the chosen column. Next to the map, box plots of placement error split the positions into ten equal-sized bins by that column, each labelled with its range and number of fails, to see whether poorly found images explain outliers. The data filters can filter on these columns as `TScore`, `TContrast`, `SScore` and `SContrast`. Files without the columns don't show the tab.
+- Inline Positions has a Quality tab for files with the `Target_Score`, `Target_Contrast`, `Source_Score` and `Source_Contrast` columns. It shows a wafer map coloured by the column chosen with the buttons above it. The data filters can filter on these columns as `TScore`, `TContrast`, `SScore` and `SContrast`. Files without the columns don't show the tab.
 
 ### Changed
 

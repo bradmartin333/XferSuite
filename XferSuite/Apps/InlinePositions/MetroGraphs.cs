@@ -133,8 +133,11 @@ namespace XferSuite.Apps.InlinePositions
             { "Source_Contrast", "SContrast" },
         };
 
-        /// <summary>The quality columns the file has, in the order of the Quality tab's list</summary>
+        /// <summary>The quality columns the file has, in the order of the Quality tab's buttons</summary>
         private readonly string[] _Quality;
+
+        /// <summary>A button for each of the quality columns, to pick the one the map shows</summary>
+        private readonly List<RadioButton> _QualityButtons = new List<RadioButton>();
 
         public MetroGraphs(string path)
         {
@@ -148,23 +151,13 @@ namespace XferSuite.Apps.InlinePositions
             if (_Quality.Length == 0)
                 tabControl.TabPages.Remove(tabPageQuality);
             else
-            {
-                foreach (string column in _Quality)
-                {
-                    comboQuality.Items.Add(column.Replace('_', ' '));
-                    Field.Items.Add(QualityFilterFields[column]);
-                }
-                // Set before the data is plotted, so this doesn't plot it early
-                comboQuality.SelectedIndexChanged -= ComboQuality_SelectedIndexChanged;
-                comboQuality.SelectedIndex = 0;
-                comboQuality.SelectedIndexChanged += ComboQuality_SelectedIndexChanged;
-            }
+                AddQualityButtons();
 
             _ = InitializeData();
             Utility.ResizeRedraw.Attach(this, () =>
             {
                 MakeScatterPlot();
-                MakeQualityPlots();
+                MakeQualityMap();
             });
 
             if (result.Skipped > 0)
@@ -172,6 +165,36 @@ namespace XferSuite.Apps.InlinePositions
                     $"Skipped {result.Skipped} row{(result.Skipped == 1 ? "" : "s")} that could not be read. " +
                     "The file may still be being written, or have damaged rows.",
                     "XferSuite");
+        }
+
+        /// <summary>
+        /// Adds a button for each quality column, spaced evenly across the top of the
+        /// Quality tab, with the first checked, and a filter field for each
+        /// </summary>
+        private void AddQualityButtons()
+        {
+            qualityButtonsPanel.ColumnCount = _Quality.Length;
+            for (int i = 0; i < _Quality.Length; i++)
+            {
+                qualityButtonsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F / _Quality.Length));
+                RadioButton button = new RadioButton()
+                {
+                    Text = _Quality[i].Replace('_', ' '),
+                    AutoSize = true,
+                    Anchor = AnchorStyles.None,
+                    // Checked before the data is plotted, and before the handler is added,
+                    // so this doesn't plot the map early
+                    Checked = i == 0,
+                };
+                button.CheckedChanged += (sender, e) =>
+                {
+                    // Both buttons that change raise this: only redraw for the one checked
+                    if (((RadioButton)sender).Checked) MakeQualityMap();
+                };
+                _QualityButtons.Add(button);
+                qualityButtonsPanel.Controls.Add(button, i, 0);
+                Field.Items.Add(QualityFilterFields[_Quality[i]]);
+            }
         }
 
         private bool InitializeData()
@@ -201,19 +224,15 @@ namespace XferSuite.Apps.InlinePositions
             MakeErrorPlots();
             MakeSigmaPlots();
             MakeYieldPlot();
-            MakeQualityPlots();
+            MakeQualityMap();
         }
 
-        private void ComboQuality_SelectedIndexChanged(object sender, EventArgs e) => MakeQualityPlots();
-
-        /// <summary>
-        /// A wafer map coloured by the chosen quality column, and that column against
-        /// placement error, to see whether poorly found images explain the outliers
-        /// </summary>
-        private void MakeQualityPlots()
+        /// <summary>A wafer map coloured by the quality column whose button is checked</summary>
+        private void MakeQualityMap()
         {
-            if (_Quality.Length == 0 || comboQuality.SelectedIndex < 0) return;
-            string column = _Quality[comboQuality.SelectedIndex];
+            int index = _QualityButtons.FindIndex(b => b.Checked);
+            if (index < 0) return;
+            string column = _Quality[index];
             string label = column.Replace('_', ' ');
 
             // Missing positions are left out: the files give them 999 in every column
@@ -244,73 +263,6 @@ namespace XferSuite.Apps.InlinePositions
                 ? "No data"
                 : string.Format("Median {0}: {1}", label, Stats.median(mapValues));
             qualityMapPlot.Model = map;
-
-            qualityErrorPlot.Model = MakeQualityErrorPlot(column, label);
-        }
-
-        private const int QualityBinCount = 10;
-
-        /// <summary>Lowest error distance drawn, so the log axis can show positions placed exactly</summary>
-        private const double MinErrorDistance = 0.01;
-
-        /// <summary>
-        /// Box plots of the placement error of the placed positions, split into bins by the
-        /// quality column, lowest values on the left. Each bin is labelled with its range and
-        /// the number of its positions that fail the thresholds.
-        /// </summary>
-        private PlotModel MakeQualityErrorPlot(string column, string label)
-        {
-            PlotModel model = new PlotModel() { TitleFontSize = 15 };
-            Metro.QualityBin[] bins = Metro.qualityBins(column, QualityBinCount, _Data);
-            if (bins.Length == 0)
-            {
-                model.Title = "No data";
-                return model;
-            }
-
-            BoxPlotSeries series = new BoxPlotSeries()
-            {
-                Fill = OxyColor.FromAColor(120, OxyColors.SteelBlue),
-                Stroke = OxyColors.Black,
-                OutlierSize = 2,
-                BoxWidth = 0.6,
-            };
-            CategoryAxis categories = new CategoryAxis()
-            {
-                Position = AxisPosition.Bottom,
-                Title = label + " (equal-sized bins)",
-                Angle = 0,
-            };
-
-            string format = column.EndsWith("Score") ? "0.000" : "0.0";
-            for (int i = 0; i < bins.Length; i++)
-            {
-                Metro.QualityBin bin = bins[i];
-                double[] distances = Metro.errorDistance(bin.Positions).Select(d => Math.Max(d, MinErrorDistance)).ToArray();
-                Stats.BoxSummary box = Stats.box(distances);
-                int fails = Metro.failData(bin.Positions).Item1.Length;
-
-                series.Items.Add(new BoxPlotItem(i, box.LowerWhisker, box.Q1, box.Median, box.Q3, box.UpperWhisker)
-                {
-                    Outliers = box.Outliers.ToList(),
-                    Tag = string.Format("{0} positions, {1} fail", bin.Positions.Length, fails),
-                });
-                // A count, not a percentage: the bins are the same size, and one fail in
-                // thousands of positions would round to 0%
-                categories.Labels.Add(string.Format("{0} to\n{1}\n{2} fail", bin.Low.ToString(format), bin.High.ToString(format), fails));
-            }
-            series.TrackerFormatString += Environment.NewLine + "{Tag}";
-
-            model.Series.Add(series);
-            model.Axes.Add(categories);
-            model.Axes.Add(new LogarithmicAxis()
-            {
-                Position = AxisPosition.Left,
-                Title = "Error Distance (microns)",
-                MajorGridlineStyle = LineStyle.Dot,
-            });
-            model.Title = string.Format("Placement Error by {0}", label);
-            return model;
         }
 
         private void MakeScatterPlot()

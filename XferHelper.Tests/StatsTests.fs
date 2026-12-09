@@ -71,18 +71,3 @@ let ``a single value has a mean and median but no spread`` () =
 let ``normal density throws without a spread`` () =
     Assert.ThrowsAny<exn>(fun () -> Stats.normVal [| 2.5 |] 2.5 |> ignore) |> ignore
     Assert.ThrowsAny<exn>(fun () -> Stats.normDensities [||] [| 0.0 |] |> ignore) |> ignore
-
-[<Fact>]
-let ``box whiskers stop at the last value inside 1.5 IQR, and the rest are outliers`` () =
-    let b = Stats.box [| -50.0; 1.0; 2.0; 3.0; 4.0; 5.0; 6.0; 7.0; 8.0; 100.0 |]
-    Assert.Equal(1.0, b.LowerWhisker)
-    Assert.Equal(8.0, b.UpperWhisker)
-    Assert.Equal(4.5, b.Median)
-    Assert.Equal<float []>([| -50.0; 100.0 |], b.Outliers)
-    Assert.True(b.Q1 >= b.LowerWhisker && b.Q1 <= b.Median && b.Q3 >= b.Median && b.Q3 <= b.UpperWhisker)
-
-[<Fact>]
-let ``box of one value has no outliers`` () =
-    let b = Stats.box [| 2.5 |]
-    Assert.Equal((2.5, 2.5, 2.5), (b.LowerWhisker, b.Median, b.UpperWhisker))
-    Assert.Empty(b.Outliers)
