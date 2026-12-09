@@ -94,3 +94,68 @@ let ``no major axis when the spread is the same in every direction`` () =
            position 1.0 1.0 0.0 -0.001 |]
 
     Assert.True(Double.IsNaN (Placement.summarize data).MajorAxisAngle)
+
+/// Errors of a similarity transform about the grid center: shift (mm), scale and rotation (ratios)
+let similarity shiftX shiftY scale theta =
+    grid
+    |> Array.map (fun (x, y) ->
+        let dx, dy = x - 100.0, y - 50.0
+        position x y (shiftX + scale * dx - theta * dy) (shiftY + scale * dy + theta * dx))
+
+[<Fact>]
+let ``recovers scale in ppm alongside rotation`` () =
+    let s = Placement.summarize (similarity 0.002 -0.001 40e-6 25e-6)
+    Assert.Equal(40.0, s.Scale, 6)
+    Assert.Equal(25.0, s.Rotation, 6)
+
+[<Fact>]
+let ``removing the fit of a pure transform leaves no error`` () =
+    let data = similarity 0.002 -0.001 40e-6 25e-6
+    let s = Placement.summarize data
+
+    for p in Placement.removeFit s.Fit data do
+        Assert.Equal(0.0, p.XE, 12)
+        Assert.Equal(0.0, p.YE, 12)
+
+    Assert.Equal(0.0, s.ResidualX3Sigma, 9)
+    Assert.Equal(0.0, s.ResidualY3Sigma, 9)
+
+[<Fact>]
+let ``residual 3 sigma is the error the transform can't explain`` () =
+    // Alternating ±1 µm in X on top of a transform
+    let data =
+        similarity 0.002 -0.001 40e-6 25e-6
+        |> Array.mapi (fun i p -> { p with XE = p.XE + (if i % 2 = 0 then 0.001 else -0.001) })
+
+    let s = Placement.summarize data
+    // About 3 µm, less the little of the noise that the fit absorbs
+    Assert.InRange(s.ResidualX3Sigma, 2.5, 3.1)
+    Assert.Equal(0.0, s.ResidualY3Sigma, 9)
+
+[<Fact>]
+let ``removing the fit is relative to the positions, wherever they are`` () =
+    // Fitted on the grid, applied to a position outside it
+    let f = Placement.fit (similarity 0.0 0.0 0.0 25e-6)
+    let outside = position 130.0 50.0 0.0 (25e-6 * 30.0)
+    let r = Placement.removeFit f [| outside |]
+    Assert.Equal(0.0, r.[0].XE, 12)
+    Assert.Equal(0.0, r.[0].YE, 12)
+
+[<Fact>]
+let ``one position is fitted by a shift only`` () =
+    let f = Placement.fit [| position 5.0 5.0 0.003 -0.002 |]
+    Assert.Equal(1, f.Count)
+    Assert.Equal(0.003, f.ShiftX, 12)
+    Assert.Equal(-0.002, f.ShiftY, 12)
+    Assert.Equal(0.0, f.Scale)
+    Assert.Equal(0.0, f.Rotation)
+    let s = Placement.summarize [| position 5.0 5.0 0.003 -0.002 |]
+    Assert.True(Double.IsNaN s.Scale)
+    Assert.True(Double.IsNaN s.ResidualX3Sigma)
+
+[<Fact>]
+let ``no positions give an empty fit that a translation can stand in for`` () =
+    Assert.Equal(0, (Placement.fit [||]).Count)
+    let r = Placement.removeFit (Placement.translation 0.001 0.002) [| position 1.0 2.0 0.004 0.002 |]
+    Assert.Equal(0.003, r.[0].XE, 12)
+    Assert.Equal(0.0, r.[0].YE, 12)

@@ -53,7 +53,7 @@ namespace XferSuite.Apps.InlinePositions
         private float _PrintThresholdX = 1.5F;
         [
             Category("Print Plot"),
-            Description("Positions with placement error greater than this micron value in the X direction, from the median error when it's removed, are left out of the Vectors and Angle plots and the print list stats"),
+            Description("Positions with placement error greater than this micron value in the X direction, from the median error when it's removed or from each print's fitted transform when that is removed, are left out of the Vectors and Angle plots and the print list stats"),
             DisplayName("Print Threshold X")
         ]
         public float PrintThresholdX
@@ -69,7 +69,7 @@ namespace XferSuite.Apps.InlinePositions
         private float _PrintThresholdY = 1.5F;
         [
             Category("Print Plot"),
-            Description("Positions with placement error greater than this micron value in the Y direction, from the median error when it's removed, are left out of the Vectors and Angle plots and the print list stats"),
+            Description("Positions with placement error greater than this micron value in the Y direction, from the median error when it's removed or from each print's fitted transform when that is removed, are left out of the Vectors and Angle plots and the print list stats"),
             DisplayName("Print Threshold Y")
         ]
         public float PrintThresholdY
@@ -211,6 +211,41 @@ namespace XferSuite.Apps.InlinePositions
 
         private void ChkEntropy_CheckedChanged(object sender, EventArgs e) => MakePrintPlot();
 
+        private void ChkRemoveFit_CheckedChanged(object sender, EventArgs e)
+        {
+            SizePrintList();
+            MakePrintPlot();
+        }
+
+        /// <summary>Height of a print list entry, for its picture</summary>
+        private const int MinPrintItemHeight = 36;
+
+        /// <summary>
+        /// Sizes the print list entries for their lines of text: the print and its stats, and the
+        /// residual 3σ when the fit is removed. The font grows with display scaling.
+        /// </summary>
+        private void SizePrintList()
+        {
+            int lines = chkRemoveFit.Checked ? 3 : 2;
+            PrintList.ItemHeight = Math.Max(MinPrintItemHeight, lines * PrintList.Font.Height + 6);
+            PrintList.Invalidate();
+        }
+
+        /// <summary>
+        /// Every position with its print's fitted transform subtracted from its error, leaving the
+        /// error the transform can't explain. A print with nothing to fit has the median error removed instead.
+        /// </summary>
+        private Metro.Position[] ResidualData(double xErrorMedian, double yErrorMedian)
+        {
+            IDictionary<string, Metro.Position[]> byPrint = Metro.groupByPrint(_Data);
+            return _Prints.SelectMany((p, i) =>
+            {
+                Placement.Fit fit = _Summaries[i].Fit;
+                if (fit.Count == 0) fit = Placement.translation(xErrorMedian, yErrorMedian);
+                return Placement.removeFit(fit, Metro.printFrom(byPrint, p));
+            }).ToArray();
+        }
+
         private void MakePrintPlot()
         {
             string type = PlotType;
@@ -228,7 +263,17 @@ namespace XferSuite.Apps.InlinePositions
             // A quality column shows every placed position with a value; missing positions
             // are left out, as the files give them 999 in every column.
             Metro.Position[] passing = Metro.within(PrintThresholdX, PrintThresholdY, xErrorMedian, yErrorMedian, _Data);
+            // Each print's transform is fitted to its passing positions, so failed prints don't skew it
             UpdateStats(Metro.groupByPrint(passing));
+
+            if (chkRemoveFit.Checked)
+            {
+                // The vectors, pass/fail and entropy then use the error each print's transform leaves,
+                // and the thresholds are centered on zero
+                passing = Metro.within(PrintThresholdX, PrintThresholdY, 0, 0, ResidualData(xErrorMedian, yErrorMedian));
+                xErrorMedian = 0;
+                yErrorMedian = 0;
+            }
 
             bool isQuality = type != Vectors && type != Angle;
             Metro.Position[] source = isQuality ? Metro.withQuality(type, _Data).Item1 : passing;
@@ -413,9 +458,13 @@ namespace XferSuite.Apps.InlinePositions
                 string stats = StatsTable.Format(s.Rotation, "F1") + " µrad";
                 if (_Entropy != null && e.Index < _Entropy.Length)
                     stats += "   Entropy " + StatsTable.Format(_Entropy[e.Index], "F3");
-                Point text = new Point(glyph.Right + 4, e.Bounds.Y + (e.Bounds.Height - 2 * e.Font.Height) / 2);
+                string[] lines = chkRemoveFit.Checked
+                    ? new[] { label, stats, string.Format("Residual 3σ X {0}  Y {1} µm",
+                        StatsTable.Format(s.ResidualX3Sigma, "F2"), StatsTable.Format(s.ResidualY3Sigma, "F2")) }
+                    : new[] { label, stats };
+                Point text = new Point(glyph.Right + 4, e.Bounds.Y + (e.Bounds.Height - lines.Length * e.Font.Height) / 2);
                 PrintGlyph.Draw(e.Graphics, glyph, s.Rotation, _MaxRotation, e.ForeColor, selected);
-                PrintGlyph.DrawLines(e.Graphics, e.Font, e.ForeColor, text, label, stats);
+                PrintGlyph.DrawLines(e.Graphics, e.Font, e.ForeColor, text, lines);
             }
             else
             {
@@ -428,7 +477,11 @@ namespace XferSuite.Apps.InlinePositions
         private void BtnCopyStats_Click(object sender, EventArgs e)
         {
             if (_Summaries == null) return;
-            List<string> headers = new List<string> { "Print", "Region (RR, RC, R, C)", "Rotation (µrad)", "Major Axis (°)" };
+            List<string> headers = new List<string>
+            {
+                "Print", "Region (RR, RC, R, C)", "Rotation (µrad)", "Scale (ppm)", "Major Axis (°)",
+                "Residual 3σ X (µm)", "Residual 3σ Y (µm)",
+            };
             if (_Entropy != null) headers.Add("Entropy (" + Label(PlotType) + ")");
 
             StatsTable.CopyToClipboard(
@@ -438,6 +491,7 @@ namespace XferSuite.Apps.InlinePositions
                     "Print Threshold X (µm)\t" + PrintThresholdX,
                     "Print Threshold Y (µm)\t" + PrintThresholdY,
                     "Remove Median Error\t" + RemoveMedianError,
+                    "Remove Fitted Transform\t" + chkRemoveFit.Checked,
                 },
                 headers.ToArray(),
                 _Summaries.Select((s, i) =>
@@ -447,7 +501,10 @@ namespace XferSuite.Apps.InlinePositions
                         (i + 1).ToString(),
                         _Prints[i],
                         StatsTable.Format(s.Rotation, "F1"),
+                        StatsTable.Format(s.Scale, "F1"),
                         StatsTable.Format(s.MajorAxisAngle, "F1"),
+                        StatsTable.Format(s.ResidualX3Sigma, "F3"),
+                        StatsTable.Format(s.ResidualY3Sigma, "F3"),
                     };
                     if (_Entropy != null) row.Add(StatsTable.Format(_Entropy[i], "F3"));
                     return row.ToArray();
@@ -459,6 +516,7 @@ namespace XferSuite.Apps.InlinePositions
             string type = PlotType;
             if (type == null || printPlot.Model == null) return;
             string name = type == Vectors ? "Fingerprint" : type == Angle ? "Angleprint" : type.Replace("_", "");
+            if (chkRemoveFit.Checked && (type == Vectors || type == Angle)) name += "Residual";
             if (_Entropy != null) name += "Entropy";
 
             using (SaveFileDialog saveFileDialog = new SaveFileDialog())
@@ -506,7 +564,8 @@ namespace XferSuite.Apps.InlinePositions
             );
 
             arrows.AddArrow(fromP, toP, arrowheadA, arrowheadB, color,
-                info + Environment.NewLine + "Error: (" + vector.XE + ", " + vector.YE + ")");
+                info + Environment.NewLine + (chkRemoveFit.Checked ? "Residual" : "Error") +
+                ": (" + vector.XE + ", " + vector.YE + ")");
         }
 
         /// <summary>The color of a palette for a value between min and max, or gray for NaN</summary>

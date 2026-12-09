@@ -535,51 +535,117 @@ module Metro =
 /// Summary metrics for placement error, for comparing tools against a baseline
 module Placement =
     /// <summary>
+    /// A print's best-fit transform of its placement errors: error = shift + scale * p + rotation * (-py, px),
+    /// where p is a position relative to the center of the fitted positions. The center and shift are in mm,
+    /// like the positions and errors, and scale and rotation are ratios (mm of error per mm of position).
+    /// Count is the number of positions fitted.
+    /// </summary>
+    type Fit =
+        { Count: int
+          CenterX: float
+          CenterY: float
+          ShiftX: float
+          ShiftY: float
+          Scale: float
+          Rotation: float }
+
+    /// <summary>A fit of only a shift, such as the median error, for a print with no positions to fit</summary>
+    let translation (shiftX: float) (shiftY: float) : Fit =
+        { Count = 0
+          CenterX = 0.0
+          CenterY = 0.0
+          ShiftX = shiftX
+          ShiftY = shiftY
+          Scale = 0.0
+          Rotation = 0.0 }
+
+    /// <summary>
     /// Placement error summary: best-fit rotation in µrad (counter-clockwise positive in stage
-    /// coordinates) and the direction of the error spread's major axis in degrees. Values that
-    /// can't be computed (too few positions) are NaN.
+    /// coordinates), best-fit scale in ppm, the direction of the error spread's major axis in
+    /// degrees, and the 3σ of the X and Y errors left after removing the fit, in µm. Values that
+    /// can't be computed (too few positions) are NaN. Fit is the fitted transform itself.
     /// </summary>
     type Summary =
         { Rotation: float
-          MajorAxisAngle: float }
+          Scale: float
+          MajorAxisAngle: float
+          ResidualX3Sigma: float
+          ResidualY3Sigma: float
+          Fit: Fit }
 
     /// <summary>
-    /// Fits translation and rotation to the placement errors by least squares,
-    /// and finds the direction of the error spread's major axis
+    /// Fits translation, rotation and isotropic scale to the placement errors by least squares.
+    /// With fewer than two positions, or every position at one point, only the translation is fitted.
+    /// </summary>
+    let fit (data: Metro.Position []) : Fit =
+        let n = data.Length
+
+        if n = 0 then
+            translation 0.0 0.0
+        else
+            let meanX = data |> Array.averageBy (fun p -> p.XE)
+            let meanY = data |> Array.averageBy (fun p -> p.YE)
+
+            // Positions relative to their centroid, so rotation and scale don't mix with translation
+            let cx = data |> Array.averageBy (fun p -> p.X)
+            let cy = data |> Array.averageBy (fun p -> p.Y)
+            let mutable spread = 0.0
+            let mutable sNum = 0.0
+            let mutable tNum = 0.0
+
+            for p in data do
+                let px, py = p.X - cx, p.Y - cy
+                let dx, dy = p.XE - meanX, p.YE - meanY
+                spread <- spread + px * px + py * py
+                sNum <- sNum + dx * px + dy * py
+                tNum <- tNum + dy * px - dx * py
+
+            // Linearised similarity fit. The scale and rotation terms are independent of each other.
+            let s, theta = if spread > 1e-12 then sNum / spread, tNum / spread else 0.0, 0.0
+
+            { Count = n
+              CenterX = cx
+              CenterY = cy
+              ShiftX = meanX
+              ShiftY = meanY
+              Scale = s
+              Rotation = theta }
+
+    /// <summary>The positions with the fitted transform subtracted from their errors</summary>
+    let removeFit (f: Fit) (data: Metro.Position []) : Metro.Position [] =
+        data
+        |> Array.map (fun p ->
+            let px, py = p.X - f.CenterX, p.Y - f.CenterY
+
+            { p with
+                XE = p.XE - (f.ShiftX + f.Scale * px - f.Rotation * py)
+                YE = p.YE - (f.ShiftY + f.Scale * py + f.Rotation * px) })
+
+    let private threeSigma (values: float []) =
+        if values.Length < 2 then nan else 3.0 * Statistics.StandardDeviation values
+
+    /// <summary>
+    /// Fits translation, rotation and scale to the placement errors by least squares, finds the
+    /// direction of the error spread's major axis, and the spread of the errors the fit leaves
     /// </summary>
     let summarize (data: Metro.Position []) : Summary =
         let n = data.Length
+        let f = fit data
 
         if n < 2 then
             { Rotation = nan
-              MajorAxisAngle = nan }
+              Scale = nan
+              MajorAxisAngle = nan
+              ResidualX3Sigma = nan
+              ResidualY3Sigma = nan
+              Fit = f }
         else
-            // Errors in µm, positions in mm
+            // Errors in µm
             let ex = data |> Array.map (fun p -> p.XE * 1e3)
             let ey = data |> Array.map (fun p -> p.YE * 1e3)
-            let meanX = Array.average ex
-            let meanY = Array.average ey
-            let dx = ex |> Array.map (fun e -> e - meanX)
-            let dy = ey |> Array.map (fun e -> e - meanY)
 
-            // Positions relative to their centroid, so rotation doesn't mix with translation
-            let cx = data |> Array.averageBy (fun p -> p.X)
-            let cy = data |> Array.averageBy (fun p -> p.Y)
-            let px = data |> Array.map (fun p -> p.X - cx)
-            let py = data |> Array.map (fun p -> p.Y - cy)
-            let spread = Array.fold2 (fun acc x y -> acc + x * x + y * y) 0.0 px py
-
-            // Linearised rotation fit: d = theta * (-py, px), in µm/mm
-            let theta =
-                if spread > 1e-12 then
-                    let mutable tNum = 0.0
-
-                    for i in 0 .. n - 1 do
-                        tNum <- tNum + dy.[i] * px.[i] - dx.[i] * py.[i]
-
-                    tNum / spread
-                else
-                    nan
+            // No rotation or scale when every position is at one point
+            let spread = data |> Array.sumBy (fun p -> (p.X - f.CenterX) ** 2.0 + (p.Y - f.CenterY) ** 2.0)
 
             // Major axis of the error spread, from the 2x2 covariance matrix
             let a = Statistics.Variance ex
@@ -593,9 +659,15 @@ module Placement =
                 else
                     0.5 * Math.Atan2(2.0 * b, a - c) * 180.0 / Math.PI
 
-            // µm/mm is 1e-3, so x1000 gives µrad
-            { Rotation = theta * 1e3
-              MajorAxisAngle = majorAxis }
+            let residuals = removeFit f data
+
+            // Ratios x1e6 give µrad and ppm
+            { Rotation = if spread > 1e-12 then f.Rotation * 1e6 else nan
+              Scale = if spread > 1e-12 then f.Scale * 1e6 else nan
+              MajorAxisAngle = majorAxis
+              ResidualX3Sigma = residuals |> Array.map (fun p -> p.XE * 1e3) |> threeSigma
+              ResidualY3Sigma = residuals |> Array.map (fun p -> p.YE * 1e3) |> threeSigma
+              Fit = f }
 
 module Zed =
     type Axes =

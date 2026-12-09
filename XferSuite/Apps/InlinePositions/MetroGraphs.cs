@@ -138,8 +138,7 @@ namespace XferSuite.Apps.InlinePositions
         public MetroGraphs(string path)
         {
             InitializeComponent();
-            // Each print list entry has two lines of text, and the font grows with display scaling
-            PrintList.ItemHeight = Math.Max(PrintList.ItemHeight, 2 * PrintList.Font.Height + 6);
+            SizePrintList();
 
             _Path = path;
             Metro.ReadResult result = Metro.read(_Path);
