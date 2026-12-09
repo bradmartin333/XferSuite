@@ -28,6 +28,24 @@ module Stats =
 
     let range (data: float []) = data.Maximum() - data.Minimum()
 
+module Files =
+    /// <summary>
+    /// Lines of a text file, read without locking it, so a file that another program
+    /// still has open for writing can be read
+    /// </summary>
+    let readLines (path: string) =
+        seq {
+            use stream =
+                new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite ||| FileShare.Delete)
+
+            use reader = new StreamReader(stream)
+            let mutable line = reader.ReadLine()
+
+            while not (isNull line) do
+                yield line
+                line <- reader.ReadLine()
+        }
+
 module Metro =
     [<Literal>]
     let CSVschema =
@@ -52,7 +70,7 @@ module Metro =
 
     let verify (path: string) =
         // Only the header and the first data line are needed
-        let data = File.ReadLines path |> Seq.truncate 2 |> Seq.toArray
+        let data = Files.readLines path |> Seq.truncate 2 |> Seq.toArray
 
         if data.Length < 2 then
             0 //Insufficient Data/Empty File
@@ -149,14 +167,54 @@ module Metro =
           Aln = Aln
           AE = AE }
 
-    let reader (path: string) =
-        let data = File.ReadAllLines path
+    /// <returns>
+    /// The position in a data row, or None if the row is cut short, has a value that
+    /// isn't a number, or has a non-finite number (such as NaN)
+    /// </returns>
+    let tryToPosition (single: bool) (csvData: string) =
+        let columns = if single then 11 else 15
+
+        if csvData.Split('\t').Length < columns then
+            None
+        else
+            try
+                let p = toPosition single csvData
+
+                let finite x =
+                    not (Double.IsNaN x || Double.IsInfinity x)
+
+                if [ p.X; p.Y; p.XE; p.YE; p.AE ] |> List.forall finite then
+                    Some p
+                else
+                    None
+            with
+            | :? FormatException
+            | :? OverflowException -> None
+
+    /// Positions read from a file, and the number of rows that couldn't be read
+    type ReadResult =
+        { Positions: Position []
+          Skipped: int }
+
+    /// <summary>
+    /// Reads every data row of a file. Rows that can't be read, like a last line that
+    /// the printer is still writing, are skipped and counted instead of failing the read.
+    /// </summary>
+    let read (path: string) =
+        let data = Files.readLines path |> Seq.toArray
         // Detect the format from this file's own header so earlier files can't affect parsing
         let single = data.Length > 0 && isSingle data.[0]
 
-        data.[1..]
-        |> Array.filter (fun x -> x <> "")
-        |> Array.map (toPosition single)
+        let parsed =
+            data
+            |> Array.skip (min 1 data.Length)
+            |> Array.filter (fun x -> x <> "")
+            |> Array.map (tryToPosition single)
+
+        { Positions = parsed |> Array.choose id
+          Skipped = parsed |> Array.filter Option.isNone |> Array.length }
+
+    let reader (path: string) = (read path).Positions
 
     let data (path: string) = reader path
 

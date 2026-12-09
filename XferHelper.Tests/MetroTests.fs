@@ -62,6 +62,34 @@ let ``reader skips blank lines`` () =
     withFile ([ Metro.CSVschema ] @ normalRows @ [ ""; "" ]) (fun path ->
         Assert.Equal(3, (Metro.reader path).Length))
 
+[<Fact>]
+let ``read skips and counts rows that can't be parsed`` () =
+    let good = normalRows.[0]
+    let cut = good.Substring(0, good.LastIndexOf('\t')) // last column not written yet
+    let text = good.Replace("10\t20", "ten\t20") // a number that isn't one
+    let nan = good.Replace("\t0.5", "\tNaN")
+
+    withFile ([ Metro.CSVschema; cut; good; text; nan ] @ normalRows @ [ "" ]) (fun path ->
+        let result = Metro.read path
+        Assert.Equal(3, result.Skipped)
+        Assert.Equal<int []>([| 1; 1; 2; 3 |], result.Positions |> Array.map (fun p -> p.Num))
+        Assert.Equal(4, (Metro.reader path).Length))
+
+[<Fact>]
+let ``read counts nothing as skipped in a clean or header-only file`` () =
+    withFile (Metro.CSVschema :: normalRows) (fun path -> Assert.Equal(0, (Metro.read path).Skipped))
+    withFile [ Metro.CSVschema ] (fun path ->
+        let result = Metro.read path
+        Assert.Empty(result.Positions)
+        Assert.Equal(0, result.Skipped))
+
+[<Fact>]
+let ``verify and read work while another program has the file open for writing`` () =
+    withFile (Metro.CSVschema :: normalRows) (fun path ->
+        use writer = new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.Read)
+        Assert.Equal(1, Metro.verify path)
+        Assert.Equal(3, (Metro.read path).Positions.Length))
+
 // Regression: opening a single-format file used to set a shared flag, so later
 // normal files were parsed with the single-format columns.
 [<Fact>]

@@ -130,8 +130,15 @@ namespace XferSuite.Apps.InlinePositions
             ResizeEnd += MetroGraphs_ResizeEnd;
 
             _Path = path;
-            _Raw = Metro.data(_Path);
+            Metro.ReadResult result = Metro.read(_Path);
+            _Raw = result.Positions;
             _ = InitializeData();
+
+            if (result.Skipped > 0)
+                Shown += (sender, e) => MessageBox.Show(
+                    $"Skipped {result.Skipped} row{(result.Skipped == 1 ? "" : "s")} that could not be read. " +
+                    "The file may still be being written, or have damaged rows.",
+                    "XferSuite");
         }
 
         private void MetroGraphs_ResizeEnd(object sender, EventArgs e)
