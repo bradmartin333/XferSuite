@@ -107,9 +107,8 @@ namespace XferSuite.Apps.InlinePositions
         /// <summary>Bins along each of X and Y error for the entropy of the vectors</summary>
         private const int VectorEntropyBins = 8;
 
-        /// <summary>Vectors, Angle and the quality columns, in the order of their buttons</summary>
+        /// <summary>Vectors, Angle and the quality columns, in the order of the plot type list</summary>
         private string[] _PlotTypes;
-        private readonly List<RadioButton> _PlotTypeButtons = new List<RadioButton>();
 
         /// <summary>Every print is plotted until prints are picked in the print list</summary>
         private bool _PlotAll = true;
@@ -122,42 +121,20 @@ namespace XferSuite.Apps.InlinePositions
         /// <summary>Entropy of each print for the plot type, or null when it isn't shown</summary>
         private double[] _Entropy;
 
-        private string PlotType
-        {
-            get
-            {
-                int index = _PlotTypeButtons.FindIndex(b => b.Checked);
-                return index < 0 ? null : _PlotTypes[index];
-            }
-        }
+        private string PlotType => comboPlotType.SelectedIndex < 0 ? null : _PlotTypes[comboPlotType.SelectedIndex];
 
         private static string Label(string plotType) => plotType.Replace('_', ' ');
 
-        /// <summary>Adds a button for each plot type, spaced evenly above the plot, with the first checked</summary>
-        private void AddPlotTypeButtons()
+        /// <summary>Lists the plot types, with the first chosen</summary>
+        private void AddPlotTypes()
         {
             _PlotTypes = new[] { Vectors, Angle }.Concat(_Quality).ToArray();
-            qualityButtonsPanel.ColumnCount = _PlotTypes.Length;
-            for (int i = 0; i < _PlotTypes.Length; i++)
-            {
-                qualityButtonsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F / _PlotTypes.Length));
-                RadioButton button = new RadioButton()
-                {
-                    Text = Label(_PlotTypes[i]),
-                    AutoSize = true,
-                    Anchor = AnchorStyles.None,
-                    // Checked before the handler is added, so this doesn't plot early
-                    Checked = i == 0,
-                };
-                button.CheckedChanged += (sender, e) =>
-                {
-                    // Both buttons that change raise this: only redraw for the one checked
-                    if (((RadioButton)sender).Checked) MakePrintPlot();
-                };
-                _PlotTypeButtons.Add(button);
-                qualityButtonsPanel.Controls.Add(button, i, 0);
-            }
+            comboPlotType.Items.AddRange(_PlotTypes.Select(Label).ToArray());
+            // Before the data is read, so choosing this doesn't plot early
+            comboPlotType.SelectedIndex = 0;
         }
+
+        private void ComboPlotType_SelectedIndexChanged(object sender, EventArgs e) => MakePrintPlot();
 
         /// <summary>Lists the prints of the data, with every print plotted</summary>
         private void ResetPrintList()

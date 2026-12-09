@@ -148,7 +148,7 @@ namespace XferSuite.Apps.InlinePositions
 
             foreach (string column in _Quality)
                 Field.Items.Add(QualityFilterFields[column]);
-            AddPlotTypeButtons();
+            AddPlotTypes();
 
             _ = InitializeData();
             Utility.ResizeRedraw.Attach(this, () =>
