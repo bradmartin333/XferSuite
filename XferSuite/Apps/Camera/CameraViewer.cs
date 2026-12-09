@@ -4,7 +4,6 @@ using System;
 using System.Linq;
 using System.Drawing;
 using System.Windows.Forms;
-using System.Runtime.Serialization.Formatters.Binary;
 using System.IO;
 using static XferSuite.Apps.Camera.CameraLayout;
 
@@ -13,7 +12,7 @@ namespace XferSuite.Apps.Camera
     public partial class CameraViewer : Form
     {
         // Session Memory
-        private readonly string MemoryPath = @"C:\XferPrint\Data\Log\Layouts\XferSuiteCamera.bin";
+        private readonly string MemoryPath = CameraLayout.SavePath;
         private CameraLayout CameraLayout;
 
         // Video Feed
@@ -41,8 +40,7 @@ namespace XferSuite.Apps.Camera
             ResizeEnd += CameraViewer_WindowChanged; // Fires once at the end of a move or resize
             ToolStripComboBoxRotateFlip.Items.AddRange(Enum.GetNames(typeof(RotateFlipTypeSubset)));
             ToolStripComboBoxRotateFlip.SelectedIndexChanged += ToolStripComboBoxRotateFlip_SelectedIndexChanged;
-            CameraLayout = new CameraLayout();
-            Deserialize(MemoryPath);
+            RestoreSessionMemory();
         }
 
         private void ListBox_SelectedIndexChanged(object sender, EventArgs e)
@@ -202,8 +200,21 @@ namespace XferSuite.Apps.Camera
 
         private void BtnResetSessionMem_Click(object sender, EventArgs e)
         {
-            File.Delete(MemoryPath);
+            DeleteFile(MemoryPath);
+            DeleteFile(CameraLayout.LegacyPath);
             Close();
+        }
+
+        private static void DeleteFile(string path)
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // Nothing to reset if it can't be deleted
+            }
         }
 
         private void CameraViewer_WindowChanged(object sender, EventArgs e)
@@ -222,70 +233,78 @@ namespace XferSuite.Apps.Camera
                 CameraLayout.CrosshairColor = Color;
                 CameraLayout.RotateFlipType = RotateFlipType;
             }
-            
-            Serialize(CameraLayout, MemoryPath);
+
+            CameraLayout.Save(MemoryPath);
             btnResetSessionMem.Visible = File.Exists(MemoryPath);
         }
 
-        public void Serialize(CameraLayout cameraLayout, string filename)
+        private void RestoreSessionMemory()
         {
-            FileInfo fileInfo = new FileInfo(filename);
-            if (!fileInfo.Directory.Exists) return;
-
-            Stream ms = File.Create(filename); // Truncates, unlike File.OpenWrite
-            BinaryFormatter formatter = new BinaryFormatter();
-            formatter.Serialize(ms, cameraLayout);
-            ms.Flush();
-            ms.Close();
-            ms.Dispose();
-        }
-
-        public void Deserialize(string filename)
-        {
-            if (!File.Exists(filename))
+            CameraLayout = CameraLayout.Load(MemoryPath, CameraLayout.LegacyPath);
+            if (CameraLayout == null)
             {
+                CameraLayout = new CameraLayout();
                 btnResetSessionMem.Visible = false;
                 return;
             }
+            if (!File.Exists(MemoryPath)) CameraLayout.Save(MemoryPath); // Moves an older binary layout to the new file
 
-            BinaryFormatter formatter = new BinaryFormatter();
-            FileStream fs = File.Open(filename, FileMode.Open);
-            try
+            // Restore Position, kept on a screen that is still connected
+            Rectangle bounds = FitToScreens(new Rectangle(CameraLayout.WindowLocation, CameraLayout.WindowSize),
+                Screen.AllScreens.Select(s => s.WorkingArea).ToArray());
+            if (!bounds.IsEmpty)
             {
-                object obj = formatter.Deserialize(fs);
-                CameraLayout = (CameraLayout)obj;
-                fs.Flush();
-                fs.Close();
-                fs.Dispose();
+                StartPosition = FormStartPosition.Manual;
+                Bounds = bounds;
             }
-            catch (Exception)
+            else if (CameraLayout.WindowSize.Width > 0 && CameraLayout.WindowSize.Height > 0)
             {
-                fs.Flush();
-                fs.Close();
-                fs.Dispose();
-                File.Delete(MemoryPath);
-                return;
+                // Its screen is gone, so keep the size and let Windows place it
+                Rectangle primary = Screen.PrimaryScreen.WorkingArea;
+                Size = new Size(Math.Min(CameraLayout.WindowSize.Width, primary.Width),
+                    Math.Min(CameraLayout.WindowSize.Height, primary.Height));
             }
 
-            // Start Video
-            foreach (FilterInfo device in VideoDevices)
-                if (device.MonikerString == CameraLayout.CamID) StartStream(CameraLayout.CamID);
-            System.Threading.Thread.SpinWait(1000);
-            if (VideoSource == null || !VideoSource.IsRunning) return;
-
-            // Restore Position
-            StartPosition = FormStartPosition.Manual;
-            Size = CameraLayout.WindowSize;
-            DesktopLocation = CameraLayout.WindowLocation;
-
-            // Restore Options
+            // Restore Options. The crosshair is drawn when the first frame arrives.
             RotateFlipType = CameraLayout.RotateFlipType;
             ToolStripComboBoxRotateFlip.Text = RotateFlipType.ToString();
             Color = CameraLayout.CrosshairColor;
             if (!CameraLayout.ShowListView) btnToggleListView.PerformClick();
             if (CameraLayout.ShowCrosshair) btnToggleCrosshair.PerformClick();
+
+            // Start Video, if the camera is still connected
+            if (VideoDevices.Cast<FilterInfo>().Any(d => d.MonikerString == CameraLayout.CamID))
+                StartStream(CameraLayout.CamID);
         }
 
+        /// <summary>
+        /// Moves and shrinks a saved window so it lies inside the screen it overlaps most.
+        /// </summary>
+        /// <returns>The fitted bounds, or Rectangle.Empty if the window had no size or overlaps no screen</returns>
+        internal static Rectangle FitToScreens(Rectangle saved, Rectangle[] workingAreas)
+        {
+            if (saved.Width <= 0 || saved.Height <= 0) return Rectangle.Empty;
+
+            Rectangle best = Rectangle.Empty;
+            long bestOverlap = 0;
+            foreach (Rectangle area in workingAreas)
+            {
+                Rectangle overlap = Rectangle.Intersect(saved, area);
+                long size = (long)overlap.Width * overlap.Height;
+                if (size > bestOverlap)
+                {
+                    bestOverlap = size;
+                    best = area;
+                }
+            }
+            if (bestOverlap == 0) return Rectangle.Empty;
+
+            int width = Math.Min(saved.Width, best.Width);
+            int height = Math.Min(saved.Height, best.Height);
+            int x = Math.Max(best.Left, Math.Min(saved.X, best.Right - width));
+            int y = Math.Max(best.Top, Math.Min(saved.Y, best.Bottom - height));
+            return new Rectangle(x, y, width, height);
+        }
         #endregion
     }
 }
