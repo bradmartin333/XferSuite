@@ -38,33 +38,29 @@ namespace XferSuite
         {
             if (CheckingForUpdates) return;
 
+            CheckingForUpdates = true;
             if (BtnCheckForUpdates.BackColor == Color.PaleTurquoise)
             {
                 try
                 {
-                    PerformUpdate();
+                    await PerformUpdate();
                     Application.Exit();
                     return;
                 }
                 catch (Exception)
                 {
-                    System.Diagnostics.Process.Start(@"https://bradmartin333.github.io/utility/XferSuite");
+                    System.Diagnostics.Process.Start(ReleasesUrl);
                 }
             }
-            CheckingForUpdates = true;
             BtnCheckForUpdates.Text = "Checking For Updates...";
             BtnCheckForUpdates.BackColor = Color.White;
             try
             {
-                int thisMajorVersion = MainMenu.MajorVersion;
-                int thisMinorVersion = MainMenu.MinorVerson;
                 // The network request runs in the background so a slow connection can't freeze the UI.
                 // Everything after the await runs back on the UI thread.
                 LatestRelease = await Task.Run(() => GetLatestRelease());
                 string mostRecentVersion = LatestRelease.TagName;
-                int mostRecentMajorVersion = int.Parse(mostRecentVersion.Replace("v", "").Split('.').First());
-                int mostRecentMinorVersion = int.Parse(mostRecentVersion.Replace("v", "").Split('.').Last());
-                if (mostRecentMajorVersion > thisMajorVersion || (mostRecentMajorVersion >= thisMajorVersion && mostRecentMinorVersion > thisMinorVersion))
+                if (IsNewer(mostRecentVersion, MainMenu.MajorVersion, MainMenu.MinorVerson))
                 {
                     BtnCheckForUpdates.Text = $"Click here to update to {mostRecentVersion}";
                     BtnCheckForUpdates.BackColor = Color.PaleTurquoise;
@@ -111,6 +107,21 @@ namespace XferSuite
 
         private const string SetupName = "XferSuiteSetup.exe";
 
+        /// <summary>Opened when the installer can't be downloaded or checked, so it can be downloaded by hand</summary>
+        private const string ReleasesUrl = @"https://github.com/bradmartin333/XferSuite/releases/latest";
+
+        /// <summary>
+        /// Whether a release tag such as "v5.1" is a newer version than this app. Only major and minor
+        /// are compared, because that is all the app's version holds: a tag like "v5.0.1" is the same
+        /// version as 5.0, so installing it can't leave the app asking to update forever.
+        /// </summary>
+        /// <remarks>Throws if the tag isn't a version</remarks>
+        internal static bool IsNewer(string tag, int major, int minor)
+        {
+            Version latest = Version.Parse(tag.Trim().TrimStart('v', 'V'));
+            return new Version(latest.Major, latest.Minor) > new Version(major, minor);
+        }
+
         /// <summary>The release found by the last update check, whose installer PerformUpdate downloads</summary>
         private GitHubRelease LatestRelease;
 
@@ -134,34 +145,45 @@ namespace XferSuite
         /// <summary>
         /// Downloads the installer attached to the latest release, checks it against the release's
         /// published SHA-256, and runs it. Throws if the hash is missing or doesn't match.
+        /// The download and the hash run in the background, and the button shows the progress.
         /// </summary>
-        private void PerformUpdate()
+        private async Task PerformUpdate()
         {
             string tempPath = Path.Combine(Path.GetTempPath(), SetupName);
             string expectedHash;
+            BtnCheckForUpdates.Text = "Downloading Update...";
             using (WebClient web = new WebClient())
             {
                 web.Headers.Add("User-Agent: Other");
                 // The .sha256 file is "<hex hash>  XferSuiteSetup.exe"
-                expectedHash = web.DownloadString(GetAssetUrl(SetupName + ".sha256"))
+                expectedHash = (await web.DownloadStringTaskAsync(GetAssetUrl(SetupName + ".sha256")))
                     .Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
                     .FirstOrDefault();
-                web.DownloadFile(GetAssetUrl(SetupName), tempPath);
+                web.Headers[HttpRequestHeader.UserAgent] = "Other"; // Set again in case the first request cleared it
+                // Progress events are raised on the UI thread, because the download was started there
+                web.DownloadProgressChanged += (sender, e) =>
+                    BtnCheckForUpdates.Text = $"Downloading Update... {e.ProgressPercentage}%";
+                await web.DownloadFileTaskAsync(GetAssetUrl(SetupName), tempPath);
             }
 
-            string actualHash;
-            using (SHA256 sha = SHA256.Create())
-            using (FileStream file = File.OpenRead(tempPath))
+            BtnCheckForUpdates.Text = "Checking Download...";
+            string actualHash = await Task.Run(() =>
             {
-                actualHash = BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "");
-            }
+                using (SHA256 sha = SHA256.Create())
+                using (FileStream file = File.OpenRead(tempPath))
+                {
+                    return BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "");
+                }
+            });
 
             if (string.IsNullOrEmpty(expectedHash) || !string.Equals(expectedHash, actualHash, StringComparison.OrdinalIgnoreCase))
             {
                 File.Delete(tempPath);
                 throw new InvalidDataException("The downloaded installer doesn't match the release's SHA-256");
             }
-            System.Diagnostics.Process.Start(tempPath);
+            // Starting a newly downloaded exe can take seconds while antivirus scans it
+            BtnCheckForUpdates.Text = "Starting Installer...";
+            await Task.Run(() => System.Diagnostics.Process.Start(tempPath));
         }
 
         /// <returns>Download URL of the named asset of the latest release</returns>
