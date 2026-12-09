@@ -290,9 +290,14 @@ namespace XferSuite.Apps.InlinePositions
             errorScatter.Axes.Add(myXaxis);
             errorScatter.Axes.Add(myYaxis);
 
-            float FYld = _Pass.Length / (float) _Raw.Length;
-            float PYld = (_Pass.Length + _Fail.Length) / (float) _Raw.Length;
-            errorScatter.Title = string.Format("Func. Yield: {0}   Print Yield: {1}", FYld.ToString("p"), PYld.ToString("p"));
+            if (_Raw.Length == 0)
+                errorScatter.Title = "No data";
+            else
+            {
+                float FYld = _Pass.Length / (float) _Raw.Length;
+                float PYld = (_Pass.Length + _Fail.Length) / (float) _Raw.Length;
+                errorScatter.Title = string.Format("Func. Yield: {0}   Print Yield: {1}", FYld.ToString("p"), PYld.ToString("p"));
+            }
             errorScatterPlot.Model = errorScatter;
         }
 
