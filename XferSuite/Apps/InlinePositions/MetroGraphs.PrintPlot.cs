@@ -265,6 +265,7 @@ namespace XferSuite.Apps.InlinePositions
             // A quality column shows every placed position with a value; missing positions
             // are left out, as the files give them 999 in every column.
             Metro.Position[] passing = Metro.within(PrintThresholdX, PrintThresholdY, xErrorMedian, yErrorMedian, _Data);
+            double[] listBefore = _Summaries == null ? null : PrintListValues();
             // Each print's transform is fitted to its passing positions, so failed prints don't skew it
             UpdateStats(Metro.groupByPrint(passing));
 
@@ -281,6 +282,7 @@ namespace XferSuite.Apps.InlinePositions
             }
             else
                 _ResidualRotation = null;
+            RedrawPrintListIfChanged(listBefore);
 
             bool isQuality = type != Vectors && type != Angle;
             Metro.Position[] source = isQuality ? Metro.withQuality(type, _Data).Item1 : passing;
@@ -446,13 +448,41 @@ namespace XferSuite.Apps.InlinePositions
         {
             _Summaries = _Prints.Select(p => Placement.summarize(Metro.printFrom(passingByPrint, p))).ToArray();
             _MaxRotation = StatsTable.MaxAbs(_Summaries.Select(s => s.Rotation));
-            PrintList.Invalidate();
+        }
+
+        /// <summary>What the print list shows of each print: its rotation, on the scale of the largest, and the rotation left by a removed fit</summary>
+        private double[] PrintListValues()
+        {
+            IEnumerable<double> values = _Summaries.Select(s => s.Rotation).Append(_MaxRotation);
+            return (_ResidualRotation == null ? values : values.Concat(_ResidualRotation)).ToArray();
+        }
+
+        /// <summary>
+        /// Redraws the print list only when what it shows has changed. A redraw repaints every entry,
+        /// which flickers, and changing the selection leaves the stats as they were.
+        /// </summary>
+        private void RedrawPrintListIfChanged(double[] before)
+        {
+            // SequenceEqual uses Double.Equals, which counts NaN as equal to NaN, unlike ==.
+            // Turning the removed fit on or off changes the number of values.
+            if (before == null || !before.SequenceEqual(PrintListValues()))
+                PrintList.Invalidate();
         }
 
         /// <summary>Draws each print with a picture of its rotation, and the rotation</summary>
         private void PrintList_DrawItem(object sender, DrawItemEventArgs e)
         {
             if (e.Index < 0) return;
+            // Drawn off-screen and copied in one step, so the entry never shows half drawn
+            using (BufferedGraphics buffer = BufferedGraphicsManager.Current.Allocate(e.Graphics, e.Bounds))
+            {
+                DrawPrintItem(new DrawItemEventArgs(buffer.Graphics, e.Font, e.Bounds, e.Index, e.State, e.ForeColor, e.BackColor));
+                buffer.Render(e.Graphics);
+            }
+        }
+
+        private void DrawPrintItem(DrawItemEventArgs e)
+        {
             e.DrawBackground();
             bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
             Rectangle glyph = new Rectangle(e.Bounds.X + 2, e.Bounds.Y + 2, e.Bounds.Height - 4, e.Bounds.Height - 4);

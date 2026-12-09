@@ -86,7 +86,9 @@ namespace XferSuite.Apps.InlinePositions
             int y = start.Y;
             foreach (string line in lines)
             {
-                TextRenderer.DrawText(g, line, font, new Point(start.X, y), color, TextFormatFlags.NoPrefix);
+                // Keeps the graphics' offset, as when drawing into an off-screen buffer for one entry
+                TextRenderer.DrawText(g, line, font, new Point(start.X, y), color,
+                    TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsTranslateTransform | TextFormatFlags.PreserveGraphicsClipping);
                 y += font.Height;
             }
         }
