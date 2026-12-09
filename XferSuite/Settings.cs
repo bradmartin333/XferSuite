@@ -46,7 +46,13 @@ namespace XferSuite
                 }
                 catch (Exception)
                 {
-                    System.Diagnostics.Process.Start(ReleasesUrl);
+                    // Opening the page can fail too, such as with no default browser. It must not
+                    // stop the check below, which lets the button be clicked again.
+                    try { System.Diagnostics.Process.Start(ReleasesUrl); }
+                    catch (Exception)
+                    {
+                        MessageBox.Show($"The update could not be downloaded. Download it from {ReleasesUrl}", "XferSuite");
+                    }
                 }
             }
             BtnCheckForUpdates.Text = "Checking For Updates...";
