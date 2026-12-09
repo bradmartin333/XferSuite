@@ -245,25 +245,72 @@ namespace XferSuite.Apps.InlinePositions
                 : string.Format("Median {0}: {1}", label, Stats.median(mapValues));
             qualityMapPlot.Model = map;
 
-            PlotModel error = new PlotModel() { TitleFontSize = 15 };
-            AddQualityErrorSeries(error, column, _Pass, OxyColors.Blue, "Pass");
-            AddQualityErrorSeries(error, column, _Fail, OxyColors.Gold, "Fail");
-            error.Axes.Add(new LinearAxis() { Position = AxisPosition.Bottom, Title = label });
-            error.Axes.Add(new LinearAxis() { Position = AxisPosition.Left, Title = "Error Distance (microns)" });
-            error.Legends.Add(new OxyPlot.Legends.Legend() { LegendPosition = OxyPlot.Legends.LegendPosition.TopRight });
-            error.Title = string.Format("{0} vs Placement Error", label);
-            qualityErrorPlot.Model = error;
+            qualityErrorPlot.Model = MakeQualityErrorPlot(column, label);
         }
 
-        private static void AddQualityErrorSeries(PlotModel model, string column, Metro.Position[] data, OxyColor color, string title)
+        private const int QualityBinCount = 10;
+
+        /// <summary>Lowest error distance drawn, so the log axis can show positions placed exactly</summary>
+        private const double MinErrorDistance = 0.01;
+
+        /// <summary>
+        /// Box plots of the placement error of the placed positions, split into bins by the
+        /// quality column, lowest values on the left. Each bin is labelled with its range and
+        /// the number of its positions that fail the thresholds.
+        /// </summary>
+        private PlotModel MakeQualityErrorPlot(string column, string label)
         {
-            var withValues = Metro.withQuality(column, data);
-            double[] distances = Metro.errorDistance(withValues.Item1);
-            double[] values = withValues.Item2;
-            ScatterSeries series = new ScatterSeries() { MarkerType = MarkerType.Circle, MarkerFill = color, MarkerSize = 2, Title = title };
-            for (int i = 0; i < values.Length; i++)
-                series.Points.Add(new ScatterPoint(values[i], distances[i]));
+            PlotModel model = new PlotModel() { TitleFontSize = 15 };
+            Metro.QualityBin[] bins = Metro.qualityBins(column, QualityBinCount, _Data);
+            if (bins.Length == 0)
+            {
+                model.Title = "No data";
+                return model;
+            }
+
+            BoxPlotSeries series = new BoxPlotSeries()
+            {
+                Fill = OxyColor.FromAColor(120, OxyColors.SteelBlue),
+                Stroke = OxyColors.Black,
+                OutlierSize = 2,
+                BoxWidth = 0.6,
+            };
+            CategoryAxis categories = new CategoryAxis()
+            {
+                Position = AxisPosition.Bottom,
+                Title = label + " (equal-sized bins)",
+                Angle = 0,
+            };
+
+            string format = column.EndsWith("Score") ? "0.000" : "0.0";
+            for (int i = 0; i < bins.Length; i++)
+            {
+                Metro.QualityBin bin = bins[i];
+                double[] distances = Metro.errorDistance(bin.Positions).Select(d => Math.Max(d, MinErrorDistance)).ToArray();
+                Stats.BoxSummary box = Stats.box(distances);
+                int fails = Metro.failData(bin.Positions).Item1.Length;
+
+                series.Items.Add(new BoxPlotItem(i, box.LowerWhisker, box.Q1, box.Median, box.Q3, box.UpperWhisker)
+                {
+                    Outliers = box.Outliers.ToList(),
+                    Tag = string.Format("{0} positions, {1} fail", bin.Positions.Length, fails),
+                });
+                // A count, not a percentage: the bins are the same size, and one fail in
+                // thousands of positions would round to 0%
+                categories.Labels.Add(string.Format("{0} to\n{1}\n{2} fail", bin.Low.ToString(format), bin.High.ToString(format), fails));
+            }
+            series.TrackerFormatString += Environment.NewLine + "{Tag}";
+
             model.Series.Add(series);
+            model.Axes.Add(categories);
+            model.Axes.Add(new LogarithmicAxis()
+            {
+                Position = AxisPosition.Left,
+                Title = "Error Distance (microns)",
+                MajorGridlineStyle = LineStyle.Dot,
+            });
+            model.Title = string.Format("Placement Error by {0}", label);
+            return model;
         }
 
         private void MakeScatterPlot()

@@ -264,6 +264,31 @@ let ``withQuality keeps only the positions with a value`` () =
     Assert.Empty(fst (Metro.withQuality "Target_Score" data))
 
 [<Fact>]
+let ``qualityBins splits by value into bins of nearly equal size`` () =
+    // Scores 0.1 .. 0.7 out of order, and one position without a score
+    let data =
+        [| for n in [ 4; 1; 7; 3; 6; 2; 5 ] -> { (position 0.0 0.0 0.0 0.0) with Num = n; TargetScore = float n / 10.0 } |]
+        |> Array.append [| { (position 0.0 0.0 0.0 0.0) with Num = 99 } |]
+
+    let bins = Metro.qualityBins "Target_Score" 3 data
+    Assert.Equal(3, bins.Length)
+
+    Assert.Equal<int [] []>(
+        [| [| 1; 2; 3 |]; [| 4; 5 |]; [| 6; 7 |] |],
+        bins |> Array.map (fun b -> b.Positions |> Array.map (fun p -> p.Num))
+    )
+
+    Assert.Equal((0.1, 0.3), (bins.[0].Low, bins.[0].High))
+    Assert.Equal((0.6, 0.7), (bins.[2].Low, bins.[2].High))
+
+[<Fact>]
+let ``qualityBins makes no more bins than positions, and none without values`` () =
+    let data = [| { (position 0.0 0.0 0.0 0.0) with TargetScore = 0.5 }; position 0.0 0.0 0.0 0.0 |]
+    Assert.Equal(1, (Metro.qualityBins "Target_Score" 10 data).Length)
+    Assert.Empty(Metro.qualityBins "Source_Score" 10 data)
+    Assert.Empty(Metro.qualityBins "Target_Score" 0 data)
+
+[<Fact>]
 let ``quality rejects a column that isn't one`` () =
     Assert.Throws<ArgumentException>(fun () -> Metro.quality "X_error" (position 0.0 0.0 0.0 0.0) |> ignore)
     |> ignore
