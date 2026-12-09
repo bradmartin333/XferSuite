@@ -85,7 +85,7 @@ namespace XferSuite.Apps.InlinePositions
         private bool _RemoveMedianError = true;
         [
             Category("User Parameters"),
-            Description("Subtract the median placement error from the vectors, and center the print thresholds on it"),
+            Description("Subtract the median placement error from the vectors, and center the print thresholds on it. No effect while Print Remove Fitted Transform is on"),
             DisplayName("Print Remove Median Error")
         ]
         public bool RemoveMedianError
@@ -101,7 +101,7 @@ namespace XferSuite.Apps.InlinePositions
         private bool _RemoveFittedTransform = false;
         [
             Category("User Parameters"),
-            Description("Fit each print's shift, rotation and scale to its placement errors and subtract them, so the vectors, pass/fail and the print list show only the error the transform can't explain"),
+            Description("Fit each print's shift, rotation and scale to its placement errors within the print thresholds of the print's own median error, and subtract them, so the vectors, pass/fail and the print list show only the error the transform can't explain. Each print's shift is removed with it, so Print Remove Median Error has no effect while this is on"),
             DisplayName("Print Remove Fitted Transform")
         ]
         public bool RemoveFittedTransform
@@ -233,21 +233,6 @@ namespace XferSuite.Apps.InlinePositions
 
         private void ChkEntropy_CheckedChanged(object sender, EventArgs e) => MakePrintPlot();
 
-        /// <summary>
-        /// Every position with its print's fitted transform subtracted from its error, leaving the
-        /// error the transform can't explain. A print with nothing to fit has the median error removed instead.
-        /// </summary>
-        private Metro.Position[] ResidualData(double xErrorMedian, double yErrorMedian)
-        {
-            IDictionary<string, Metro.Position[]> byPrint = Metro.groupByPrint(_Data);
-            return _Prints.SelectMany((p, i) =>
-            {
-                Placement.Fit fit = _Summaries[i].Fit;
-                if (fit.Count == 0) fit = Placement.translation(xErrorMedian, yErrorMedian);
-                return Placement.removeFit(fit, Metro.printFrom(byPrint, p));
-            }).ToArray();
-        }
-
         private void MakePrintPlot()
         {
             string type = PlotType;
@@ -264,24 +249,32 @@ namespace XferSuite.Apps.InlinePositions
             // Vectors, Angle and the stats use the positions within the print thresholds.
             // A quality column shows every placed position with a value; missing positions
             // are left out, as the files give them 999 in every column.
-            Metro.Position[] passing = Metro.within(PrintThresholdX, PrintThresholdY, xErrorMedian, yErrorMedian, _Data);
+            Metro.Position[] passing;
             double[] listBefore = _Summaries == null ? null : PrintListValues();
-            // Each print's transform is fitted to its passing positions, so failed prints don't skew it
-            UpdateStats(Metro.groupByPrint(passing));
-
             if (RemoveFittedTransform)
             {
-                // The vectors, pass/fail and entropy then use the error each print's transform leaves,
-                // and the thresholds are centered on zero
-                passing = Metro.within(PrintThresholdX, PrintThresholdY, 0, 0, ResidualData(xErrorMedian, yErrorMedian));
+                // Each print's transform is fitted around its own median error, so a shifted print
+                // still has positions to fit. The vectors, pass/fail, entropy and the residual stats
+                // then use the error the transform leaves, with the thresholds centered on zero.
+                IDictionary<string, Metro.Position[]> byPrint = Metro.groupByPrint(_Data);
+                Tuple<Placement.Summary, Metro.Position[]>[] removed = _Prints
+                    .Select(p => Placement.removePrintFit(PrintThresholdX, PrintThresholdY, Metro.printFrom(byPrint, p)))
+                    .ToArray();
+                UpdateStats(removed.Select(r => r.Item1));
+                passing = removed.SelectMany(r => r.Item2).ToArray();
                 xErrorMedian = 0;
                 yErrorMedian = 0;
                 // The rotation each print has left, for the print list pictures
-                IDictionary<string, Metro.Position[]> residualByPrint = Metro.groupByPrint(passing);
-                _ResidualRotation = _Prints.Select(p => Placement.summarize(Metro.printFrom(residualByPrint, p)).Rotation).ToArray();
+                _ResidualRotation = removed.Select(r => Placement.summarize(r.Item2).Rotation).ToArray();
             }
             else
+            {
+                passing = Metro.within(PrintThresholdX, PrintThresholdY, xErrorMedian, yErrorMedian, _Data);
+                // Fitted to the passing positions, so failed positions don't skew the stats
+                IDictionary<string, Metro.Position[]> passingByPrint = Metro.groupByPrint(passing);
+                UpdateStats(_Prints.Select(p => Placement.summarize(Metro.printFrom(passingByPrint, p))));
                 _ResidualRotation = null;
+            }
             RedrawPrintListIfChanged(listBefore);
 
             bool isQuality = type != Vectors && type != Angle;
@@ -443,10 +436,10 @@ namespace XferSuite.Apps.InlinePositions
             yMin -= margin; yMax += margin;
         }
 
-        /// <summary>Summarises the passing positions of every print for the print list</summary>
-        private void UpdateStats(IDictionary<string, Metro.Position[]> passingByPrint)
+        /// <summary>Keeps every print's stats, in the order of the print list, for the print list and Copy Stats</summary>
+        private void UpdateStats(IEnumerable<Placement.Summary> summaries)
         {
-            _Summaries = _Prints.Select(p => Placement.summarize(Metro.printFrom(passingByPrint, p))).ToArray();
+            _Summaries = summaries.ToArray();
             _MaxRotation = StatsTable.MaxAbs(_Summaries.Select(s => s.Rotation));
         }
 

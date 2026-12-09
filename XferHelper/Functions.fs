@@ -674,6 +674,38 @@ module Placement =
               ResidualX3Sigma = residuals |> Array.map (fun p -> p.XE * 1e3) |> threeSigma
               ResidualY3Sigma = residuals |> Array.map (fun p -> p.YE * 1e3) |> threeSigma
               Fit = f }
+
+    /// <summary>
+    /// Removes one print's fitted transform, for the print plots. The transform is fitted to the
+    /// positions within the thresholds (µm) of the print's own median error, so a print's
+    /// systematic shift can't keep its positions out of the fit, and positions far from the rest
+    /// can't skew it. With nothing to fit, the median error is removed instead.
+    /// </summary>
+    /// <returns>
+    /// The summary of the fitted positions, with its fit the transform that was removed and its
+    /// residual 3σ taken from the returned positions, and the positions whose error left by the
+    /// transform is within the thresholds of zero
+    /// </returns>
+    let removePrintFit (thresholdX: float) (thresholdY: float) (data: Metro.Position []) : Summary * Metro.Position [] =
+        let median (values: float []) =
+            let kept = values |> Array.filter (Double.IsNaN >> not)
+            if kept.Length = 0 then 0.0 else Statistics.Median kept
+
+        let medianX = data |> Array.map (fun p -> p.XE) |> median
+        let medianY = data |> Array.map (fun p -> p.YE) |> median
+        let s = Metro.within thresholdX thresholdY medianX medianY data |> summarize
+        let f = if s.Fit.Count = 0 then translation medianX medianY else s.Fit
+
+        let passing =
+            removeFit f data
+            |> Metro.within thresholdX thresholdY 0.0 0.0
+
+        { s with
+            Fit = f
+            ResidualX3Sigma = passing |> Array.map (fun p -> p.XE * 1e3) |> threeSigma
+            ResidualY3Sigma = passing |> Array.map (fun p -> p.YE * 1e3) |> threeSigma },
+        passing
+
 module Zed =
     type Axes =
         | None = 0

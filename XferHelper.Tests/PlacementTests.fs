@@ -159,3 +159,28 @@ let ``no positions give an empty fit that a translation can stand in for`` () =
     let r = Placement.removeFit (Placement.translation 0.001 0.002) [| position 1.0 2.0 0.004 0.002 |]
     Assert.Equal(0.003, r.[0].XE, 12)
     Assert.Equal(0.0, r.[0].YE, 12)
+
+[<Fact>]
+let ``removing a print's fit keeps a print whose shift is past the thresholds`` () =
+    // Shifted 3 µm, past a 1.5 µm threshold around zero, plus one position 50 µm off
+    let outlier = position 100.0 50.0 0.053 0.003
+    let data = Array.append (similarity 0.003 0.003 0.0 25e-6) [| outlier |]
+    Assert.Empty(Metro.within 1.5 1.5 0.0 0.0 data)
+    let s, passing = Placement.removePrintFit 1.5 1.5 data
+    // The outlier is left out of the fit and still fails on the error the fit leaves
+    Assert.Equal(25, s.Fit.Count)
+    Assert.Equal(25.0, s.Rotation, 6)
+    Assert.Equal(25, passing.Length)
+    Assert.DoesNotContain(passing, fun p -> p.XE > 0.01)
+    // The residual 3σ is of the passing positions
+    Assert.Equal(0.0, s.ResidualX3Sigma, 9)
+    Assert.Equal(0.0, s.ResidualY3Sigma, 9)
+
+[<Fact>]
+let ``removing a print's fit with nothing to fit removes its median error`` () =
+    // Two positions 4 µm apart, so neither is within 1 µm of their median
+    let data = [| position 0.0 0.0 0.002 0.0; position 1.0 0.0 0.006 0.0 |]
+    let s, passing = Placement.removePrintFit 1.0 1.0 data
+    Assert.Equal(0, s.Fit.Count)
+    Assert.Equal(0.004, s.Fit.ShiftX, 12)
+    Assert.Empty(passing)
