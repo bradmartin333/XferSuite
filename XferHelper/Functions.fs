@@ -132,17 +132,18 @@ module Metro =
             else
                 float columns.[11]
 
+        // The files pad PASS, FAIL and NA with spaces
         let Yld =
             if single then
-                string columns.[8]
+                columns.[8].Trim()
             else
-                string columns.[12]
+                columns.[12].Trim()
 
         let Aln =
             if single then
-                string columns.[9]
+                columns.[9].Trim()
             else
-                string columns.[13]
+                columns.[13].Trim()
 
         let AE =
             if single then
@@ -214,11 +215,11 @@ module Metro =
 
     let missingData (data: Position []) =
         data
-        |> Array.partition (fun x -> x.Yld = " FAIL " && x.Aln = " NA ")
+        |> Array.partition (fun x -> x.Yld = "FAIL" && x.Aln = "NA")
 
     let failData (data: Position []) =
         data
-        |> Array.partition (fun x -> x.Yld = " PASS " && x.Aln = " FAIL ")
+        |> Array.partition (fun x -> x.Yld = "PASS" && x.Aln = "FAIL")
 
     /// <returns>Array of print RR RC R C strings</returns>
     let prints (data: Position []) =
@@ -283,9 +284,9 @@ module Metro =
         for x in data do
             if (Math.Abs(x.XE - offsetX) > thresholdX / 1e3
                 || Math.Abs(x.YE - offsetY) > thresholdY / 1e3) then
-                x.Aln <- " FAIL "
+                x.Aln <- "FAIL"
             else
-                x.Aln <- " PASS "
+                x.Aln <- "PASS"
 
     let normErrorRange (data: Position []) (offsetX : float) (offsetY : float) =
         data

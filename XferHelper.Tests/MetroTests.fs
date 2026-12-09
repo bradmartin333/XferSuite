@@ -41,8 +41,8 @@ let ``reader maps normal-format columns`` () =
         Assert.Equal((6, 7), (p.SR, p.SC))
         Assert.Equal(0.001, p.XE)
         Assert.Equal(-0.002, p.YE)
-        Assert.Equal(" PASS ", p.Yld)
-        Assert.Equal(" PASS ", p.Aln)
+        Assert.Equal("PASS", p.Yld)
+        Assert.Equal("PASS", p.Aln)
         Assert.Equal(0.5, p.AE))
 
 [<Fact>]
@@ -55,7 +55,7 @@ let ``reader maps single-format columns, with every position in print 1,1,1,1`` 
         Assert.Equal((8, 9), (p.SR, p.SC))
         Assert.Equal(0.003, p.XE)
         Assert.Equal(0.004, p.YE)
-        Assert.Equal(" FAIL ", p.Aln)
+        Assert.Equal("FAIL", p.Aln)
         Assert.Equal(0.6, p.AE))
 
 [<Fact>]
@@ -193,6 +193,23 @@ let ``missingData and failData split on yield and alignment`` () =
         Assert.Equal<int []>([| 2 |], failed |> Array.map (fun p -> p.Num)))
 
 [<Fact>]
+let ``yield and alignment are read without their padding`` () =
+    // The same rows with no padding and with extra spaces split the same way
+    let rows pad =
+        [ normalLine 1 0.0 0.0 (1, 1, 1, 1) (1, 1) 0.0 0.0 (pad "PASS") (pad "PASS") 0.0
+          normalLine 2 0.0 0.0 (1, 1, 1, 1) (1, 1) 0.0 0.0 (pad "PASS") (pad "FAIL") 0.0
+          normalLine 3 0.0 0.0 (1, 1, 1, 1) (1, 1) 0.0 0.0 (pad "FAIL") (pad "NA") 0.0 ]
+
+    for pad in [ id; (fun s -> " " + s + " "); (fun s -> "  " + s + "   ") ] do
+        withFile (Metro.CSVschema :: rows pad) (fun path ->
+            let data = Metro.reader path
+            Assert.Equal<string []>([| "PASS"; "PASS"; "FAIL" |], data |> Array.map (fun p -> p.Yld))
+            let missing, _ = Metro.missingData data
+            let failed, _ = Metro.failData data
+            Assert.Equal<int []>([| 3 |], missing |> Array.map (fun p -> p.Num))
+            Assert.Equal<int []>([| 2 |], failed |> Array.map (fun p -> p.Num)))
+
+[<Fact>]
 let ``prints, getPrint, groupByPrint and printFrom agree`` () =
     withFile (Metro.CSVschema :: normalRows) (fun path ->
         let data = Metro.reader path
@@ -223,11 +240,11 @@ let ``rescore fails positions outside the threshold around the offset`` () =
            position 0.0 0.0 0.0 -0.0025 |]
 
     Metro.rescore data 2.0 2.0 0.0 0.0
-    Assert.Equal<string []>([| " PASS "; " FAIL "; " FAIL " |], data |> Array.map (fun p -> p.Aln))
+    Assert.Equal<string []>([| "PASS"; "FAIL"; "FAIL" |], data |> Array.map (fun p -> p.Aln))
 
     // Moving the offset brings the second position inside and pushes the third further out
     Metro.rescore data 2.0 2.0 0.001 0.0
-    Assert.Equal<string []>([| " PASS "; " PASS "; " FAIL " |], data |> Array.map (fun p -> p.Aln))
+    Assert.Equal<string []>([| "PASS"; "PASS"; "FAIL" |], data |> Array.map (fun p -> p.Aln))
 
 [<Fact>]
 let ``copyData keeps the values but not the instances`` () =
@@ -240,8 +257,8 @@ let ``copyData keeps the values but not the instances`` () =
 
     // Rescoring the copy, as Fingerprint and Angleprint do, leaves the original alone
     Metro.rescore copy 1.0 1.0 0.0 0.0
-    Assert.Equal<string []>([| " PASS "; " PASS " |], data |> Array.map (fun p -> p.Aln))
-    Assert.Equal<string []>([| " FAIL "; " FAIL " |], copy |> Array.map (fun p -> p.Aln))
+    Assert.Equal<string []>([| "PASS"; "PASS" |], data |> Array.map (fun p -> p.Aln))
+    Assert.Equal<string []>([| "FAIL"; "FAIL" |], copy |> Array.map (fun p -> p.Aln))
 
 [<Fact>]
 let ``filterData applies every filter in turn`` () =
