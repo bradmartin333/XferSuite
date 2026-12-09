@@ -63,24 +63,120 @@ module Metro =
     let CSVschemaSingleAPR2021 =
         "Inline_Trial\tImage_Number\tX_Position\tY_Position\tStamp_R\tStamp_C\tX_error\tY_error\tYield_Measure\tAlignment_Measure\tAngle_error\tTarget_Score\tTarget_Contrast\tSource_Score\tSource_Contrast"
 
-    /// <summary>True if the header line is one of the single-format schemas</summary>
-    let isSingle (header: string) =
-        header = CSVschemaSingle
-        || header = CSVschemaSingleAPR2021
+    /// Columns every file needs. Others, like Inline_Trial and the scores, are allowed but not read.
+    let requiredColumns =
+        [| "Image_Number"
+           "X_Position"
+           "Y_Position"
+           "Stamp_R"
+           "Stamp_C"
+           "X_error"
+           "Y_error"
+           "Yield_Measure"
+           "Alignment_Measure"
+           "Angle_error" |]
 
+    /// Columns that give a position's print. A single-format file has none of them,
+    /// and every position in it is in print 1,1,1,1. A file needs all of them or none.
+    let printColumns =
+        [| "Target_RR"
+           "Target_RC"
+           "Target_R"
+           "Target_C" |]
+
+    /// Where each field is in a row, read from the file's header
+    type Layout =
+        { Num: int
+          X: int
+          Y: int
+          /// RR, RC, R and C, or None in a single-format file
+          Print: (int * int * int * int) option
+          SR: int
+          SC: int
+          XE: int
+          YE: int
+          Yld: int
+          Aln: int
+          AE: int
+          /// The number of columns a row needs to hold every field
+          Width: int }
+
+    /// <summary>Finds the columns in a header line, in any order and among any others</summary>
+    /// <returns>The layout, or the names of the columns the header is missing</returns>
+    let readHeader (header: string) : Result<Layout, string []> =
+        // Names are trimmed, and the first of a repeated name is used
+        let index =
+            header.Split('\t')
+            |> Array.mapi (fun i name -> name.Trim(), i)
+            |> Array.rev
+            |> Map.ofArray
+
+        let absent names =
+            names
+            |> Array.filter (fun name -> not (index.ContainsKey name))
+
+        let absentPrint = absent printColumns
+
+        let missing =
+            if absentPrint.Length = printColumns.Length then
+                absent requiredColumns
+            else
+                Array.append (absent requiredColumns) absentPrint
+
+        if missing.Length > 0 then
+            Error missing
+        else
+            let at name = index.[name]
+
+            let print =
+                if absentPrint.Length = 0 then
+                    Some(at "Target_RR", at "Target_RC", at "Target_R", at "Target_C")
+                else
+                    None
+
+            let used =
+                requiredColumns
+                |> Array.append (if print.IsSome then printColumns else [||])
+                |> Array.map at
+
+            Ok
+                { Num = at "Image_Number"
+                  X = at "X_Position"
+                  Y = at "Y_Position"
+                  Print = print
+                  SR = at "Stamp_R"
+                  SC = at "Stamp_C"
+                  XE = at "X_error"
+                  YE = at "Y_error"
+                  Yld = at "Yield_Measure"
+                  Aln = at "Alignment_Measure"
+                  AE = at "Angle_error"
+                  Width = Array.max used + 1 }
+
+    /// <returns>
+    /// 0 if the file has no data rows, 1 for a file with print columns,
+    /// 2 for a single-format file and 3 if a column is missing
+    /// </returns>
     let verify (path: string) =
         // Only the header and the first data line are needed
         let data = Files.readLines path |> Seq.truncate 2 |> Seq.toArray
 
         if data.Length < 2 then
             0 //Insufficient Data/Empty File
-        else if data.[0] = CSVschema
-                || data.[0] = CSVschemaAPR2021 then
-            1
-        elif isSingle data.[0] then
-            2
         else
-            3 //Fail
+            match readHeader data.[0] with
+            | Ok layout when layout.Print.IsSome -> 1
+            | Ok _ -> 2
+            | Error _ -> 3 //Fail
+
+    /// <returns>The columns the file's header is missing, or none if it has them all or is empty</returns>
+    let missingColumns (path: string) =
+        match Files.readLines path |> Seq.tryHead with
+        | Some header ->
+            match readHeader header with
+            | Error missing -> missing
+            | Ok _ -> [||]
+        | None -> [||]
 
     type Position =
         { Num: int
@@ -98,86 +194,40 @@ module Metro =
           mutable Aln: string
           AE: float }
 
-    let toPosition (single: bool) (csvData: string) =
+    let toPosition (layout: Layout) (csvData: string) =
         let columns = csvData.Split('\t')
-        let Num = int columns.[1]
-        let X = float columns.[2]
-        let Y = float columns.[3]
-        let RR = if single then 1 else int columns.[4]
-        let RC = if single then 1 else int columns.[5]
-        let R = if single then 1 else int columns.[6]
-        let C = if single then 1 else int columns.[7]
 
-        let SR =
-            if single then
-                int columns.[4]
-            else
-                int columns.[8]
+        let RR, RC, R, C =
+            match layout.Print with
+            | Some (rr, rc, r, c) -> int columns.[rr], int columns.[rc], int columns.[r], int columns.[c]
+            | None -> 1, 1, 1, 1
 
-        let SC =
-            if single then
-                int columns.[5]
-            else
-                int columns.[9]
-
-        let XE =
-            if single then
-                float columns.[6]
-            else
-                float columns.[10]
-
-        let YE =
-            if single then
-                float columns.[7]
-            else
-                float columns.[11]
-
-        // The files pad PASS, FAIL and NA with spaces
-        let Yld =
-            if single then
-                columns.[8].Trim()
-            else
-                columns.[12].Trim()
-
-        let Aln =
-            if single then
-                columns.[9].Trim()
-            else
-                columns.[13].Trim()
-
-        let AE =
-            if single then
-                float columns.[10]
-            else
-                float columns.[14]
-
-        { Num = Num
-          X = X
-          Y = Y
+        { Num = int columns.[layout.Num]
+          X = float columns.[layout.X]
+          Y = float columns.[layout.Y]
           RR = RR
           RC = RC
           R = R
           C = C
-          SR = SR
-          SC = SC
-          XE = XE
-          YE = YE
-          Yld = Yld
-          Aln = Aln
-          AE = AE }
+          SR = int columns.[layout.SR]
+          SC = int columns.[layout.SC]
+          XE = float columns.[layout.XE]
+          YE = float columns.[layout.YE]
+          // The files pad PASS, FAIL and NA with spaces
+          Yld = columns.[layout.Yld].Trim()
+          Aln = columns.[layout.Aln].Trim()
+          AE = float columns.[layout.AE] }
 
     /// <returns>
     /// The position in a data row, or None if the row is cut short or has a value
     /// that isn't a number. NaN is a number here, so rows with NaN are kept.
     /// </returns>
-    let tryToPosition (single: bool) (csvData: string) =
-        let columns = if single then 11 else 15
-
-        if csvData.Split('\t').Length < columns then
+    let tryToPosition (layout: Layout) (csvData: string) =
+        if csvData.Split('\t').Length < layout.Width then
             None
         else
             try
-                Some(toPosition single csvData)
+                Some(toPosition layout csvData)
             with
             | :? FormatException
             | :? OverflowException -> None
@@ -193,14 +243,18 @@ module Metro =
     /// </summary>
     let read (path: string) =
         let data = Files.readLines path |> Seq.toArray
-        // Detect the format from this file's own header so earlier files can't affect parsing
-        let single = data.Length > 0 && isSingle data.[0]
 
-        let parsed =
+        let rows =
             data
             |> Array.skip (min 1 data.Length)
             |> Array.filter (fun x -> x <> "")
-            |> Array.map (tryToPosition single)
+
+        // Find the columns from this file's own header so earlier files can't affect parsing.
+        // A file whose header is missing columns has no row that can be read.
+        let parsed =
+            match (if data.Length > 0 then readHeader data.[0] else Error [||]) with
+            | Ok layout -> rows |> Array.map (tryToPosition layout)
+            | Error _ -> rows |> Array.map (fun _ -> None)
 
         { Positions = parsed |> Array.choose id
           Skipped = parsed |> Array.filter Option.isNone |> Array.length }

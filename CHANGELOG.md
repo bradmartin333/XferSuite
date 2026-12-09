@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The update check now reads the latest published GitHub release instead of scraping the tag list, so a change in GitHub's response layout can't break it.
 - Inline Positions draws the histogram normal curves faster on large files.
 - Opening an Inlinepositions file is faster, because the format check reads only the header instead of the whole file.
+- Inlinepositions files are now read by column name instead of by fixed column positions, so a file with its columns in a different order, an extra column or trailing spaces in its header opens normally. A file with none of the `Target_RR`, `Target_RC`, `Target_R` and `Target_C` columns is still read as one print. A file with only some of them, or without another column that Inline Positions needs, is rejected, and the "Invalid file" message now lists the missing columns.
 - Inline Positions, Fingerprint and Angleprint redraw faster on files with many prints.
 - Fingerprint and Angleprint draw and show hover details faster on large prints. They now draw every arrow or point in one plot series instead of one series each, and Fingerprint works out each print's colour range once instead of once per arrow. The plots look the same.
 - CI now runs on pull requests and on pushes to `develop` as well as `master`, builds the whole solution as `Release|x64` (the configuration the installer ships), and uses current versions of the checkout, MSBuild and NuGet actions.

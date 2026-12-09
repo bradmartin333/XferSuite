@@ -145,12 +145,91 @@ let ``verify and read accept LF and CRLF line endings`` () =
             IO.File.Delete path
 
 [<Fact>]
-let ``verify rejects a header with trailing whitespace`` () =
-    // Headers are compared exactly, so the file isn't opened
+let ``verify accepts a header with trailing whitespace`` () =
+    // Column names are trimmed, and a trailing tab is an extra empty column
     let row = normalRows.[0]
-    withFile [ Metro.CSVschema + " "; row ] (fun p -> Assert.Equal(3, Metro.verify p))
-    withFile [ Metro.CSVschema + "\t"; row ] (fun p -> Assert.Equal(3, Metro.verify p))
-    withFile [ Metro.CSVschemaSingle + " "; row ] (fun p -> Assert.Equal(3, Metro.verify p))
+    withFile [ Metro.CSVschema + " "; row ] (fun p -> Assert.Equal(1, Metro.verify p))
+    withFile [ Metro.CSVschema + "\t"; row ] (fun p -> Assert.Equal(1, Metro.verify p))
+    withFile [ Metro.CSVschemaSingle + " "; singleRows.[0] ] (fun p -> Assert.Equal(2, Metro.verify p))
+
+/// Rearranges the tab-separated fields of a header or row
+let reshape (f: string [] -> string []) (line: string) = String.Join("\t", f (line.Split('\t')))
+
+/// Asserts that every position matches the normal rows' values
+let assertNormal (data: Metro.Position []) =
+    Assert.Equal<int []>([| 1; 2; 3 |], data |> Array.map (fun p -> p.Num))
+    let p = data.[1]
+    Assert.Equal((11.0, 21.0), (p.X, p.Y))
+    Assert.Equal((2, 3, 4, 6), (p.RR, p.RC, p.R, p.C))
+    Assert.Equal((6, 7), (p.SR, p.SC))
+    Assert.Equal((0.003, 0.004), (p.XE, p.YE))
+    Assert.Equal(("PASS", "FAIL"), (p.Yld, p.Aln))
+    Assert.Equal(0.6, p.AE)
+
+[<Fact>]
+let ``read finds columns by name in any order`` () =
+    withFile (List.map (reshape Array.rev) (Metro.CSVschema :: normalRows)) (fun path ->
+        Assert.Equal(1, Metro.verify path)
+        let result = Metro.read path
+        Assert.Equal(0, result.Skipped)
+        assertNormal result.Positions)
+
+[<Fact>]
+let ``read ignores an extra column`` () =
+    let insert value (fields: string []) = Array.insertAt 4 value fields
+    let header = reshape (insert "New_Column") Metro.CSVschema
+    let rows = normalRows |> List.map (reshape (insert "abc"))
+
+    withFile (header :: rows) (fun path ->
+        Assert.Equal(1, Metro.verify path)
+        let result = Metro.read path
+        Assert.Equal(0, result.Skipped)
+        assertNormal result.Positions)
+
+[<Fact>]
+let ``read accepts rows with the score and contrast columns`` () =
+    let scores = "\t0.9\t120\t0.8\t110"
+
+    withFile (Metro.CSVschemaAPR2021 :: (normalRows |> List.map (fun r -> r + scores))) (fun path ->
+        let result = Metro.read path
+        Assert.Equal(0, result.Skipped)
+        assertNormal result.Positions)
+
+    withFile (Metro.CSVschemaSingleAPR2021 :: (singleRows |> List.map (fun r -> r + scores))) (fun path ->
+        let result = Metro.read path
+        Assert.Equal(0, result.Skipped)
+        Assert.Equal((8, 9), (result.Positions.[1].SR, result.Positions.[1].SC)))
+
+[<Fact>]
+let ``verify rejects a file with only some of the print columns`` () =
+    // Without Target_R, the row would be read in the wrong print
+    let drop (fields: string []) = Array.removeAt 6 fields
+    let header = reshape drop Metro.CSVschema
+
+    withFile (header :: (normalRows |> List.map (reshape drop))) (fun path ->
+        Assert.Equal(3, Metro.verify path)
+        Assert.Equal<string []>([| "Target_R" |], Metro.missingColumns path)
+        let result = Metro.read path
+        Assert.Empty(result.Positions)
+        Assert.Equal(3, result.Skipped))
+
+[<Fact>]
+let ``missingColumns lists every required column the header lacks`` () =
+    let header =
+        reshape (Array.filter (fun name -> name <> "X_error" && name <> "Angle_error")) Metro.CSVschemaSingle
+
+    withFile [ header; singleRows.[0] ] (fun path ->
+        Assert.Equal(3, Metro.verify path)
+        Assert.Equal<string []>([| "X_error"; "Angle_error" |], Metro.missingColumns path))
+
+    withFile [ "not\ta\theader"; "1\t2\t3" ] (fun path ->
+        Assert.Equal<string []>(Metro.requiredColumns, Metro.missingColumns path))
+
+[<Fact>]
+let ``missingColumns is empty for a valid or empty file`` () =
+    withFile (Metro.CSVschema :: normalRows) (fun path -> Assert.Empty(Metro.missingColumns path))
+    withFile (Metro.CSVschemaSingle :: singleRows) (fun path -> Assert.Empty(Metro.missingColumns path))
+    withFile [] (fun path -> Assert.Empty(Metro.missingColumns path))
 
 [<Fact>]
 let ``read counts nothing as skipped in a clean or header-only file`` () =

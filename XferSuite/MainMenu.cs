@@ -174,7 +174,10 @@ namespace XferSuite
                 case 2:
                     return true;
                 default:
-                    MessageBox.Show("Invalid file", "XferSuite");
+                    string[] missing = idx == 0 ? Metro.missingColumns(path) : new string[0];
+                    MessageBox.Show(missing.Length > 0
+                        ? "Invalid file\n\nMissing columns: " + string.Join(", ", missing)
+                        : "Invalid file", "XferSuite");
                     return false;
             }
         }
