@@ -226,8 +226,11 @@ namespace XferSuite.Apps.Camera
         {
             if (Visible)
             {
-                CameraLayout.WindowSize = Size;
-                CameraLayout.WindowLocation = Location;
+                // A minimized window sits at -32000 and a maximized one fills the screen, so keep
+                // the bounds it returns to instead
+                Rectangle normal = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+                CameraLayout.WindowSize = normal.Size;
+                CameraLayout.WindowLocation = normal.Location;
                 CameraLayout.ShowListView = btnToggleListView.Checked;
                 CameraLayout.ShowCrosshair = btnToggleCrosshair.Checked;
                 CameraLayout.CrosshairColor = Color;
@@ -257,7 +260,7 @@ namespace XferSuite.Apps.Camera
                 StartPosition = FormStartPosition.Manual;
                 Bounds = bounds;
             }
-            else if (CameraLayout.WindowSize.Width > 0 && CameraLayout.WindowSize.Height > 0)
+            else if (IsUsableSize(CameraLayout.WindowSize))
             {
                 // Its screen is gone, so keep the size and let Windows place it
                 Rectangle primary = Screen.PrimaryScreen.WorkingArea;
@@ -280,10 +283,10 @@ namespace XferSuite.Apps.Camera
         /// <summary>
         /// Moves and shrinks a saved window so it lies inside the screen it overlaps most.
         /// </summary>
-        /// <returns>The fitted bounds, or Rectangle.Empty if the window had no size or overlaps no screen</returns>
+        /// <returns>The fitted bounds, or Rectangle.Empty if the window had no usable size or overlaps no screen</returns>
         internal static Rectangle FitToScreens(Rectangle saved, Rectangle[] workingAreas)
         {
-            if (saved.Width <= 0 || saved.Height <= 0) return Rectangle.Empty;
+            if (!IsUsableSize(saved.Size)) return Rectangle.Empty;
 
             Rectangle best = Rectangle.Empty;
             long bestOverlap = 0;
@@ -305,6 +308,12 @@ namespace XferSuite.Apps.Camera
             int y = Math.Max(best.Top, Math.Min(saved.Y, best.Bottom - height));
             return new Rectangle(x, y, width, height);
         }
+
+        /// <summary>
+        /// Whether a saved window size is worth restoring. Older versions could save the
+        /// size of a minimized window, which is only a title bar.
+        /// </summary>
+        private static bool IsUsableSize(Size size) => size.Width >= 200 && size.Height >= 150;
         #endregion
     }
 }
