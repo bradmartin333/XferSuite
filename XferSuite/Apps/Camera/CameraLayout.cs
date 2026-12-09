@@ -64,14 +64,29 @@ namespace XferSuite.Apps.Camera
                 if (File.Exists(path))
                     using (FileStream stream = File.OpenRead(path))
                         return (CameraLayout)new XmlSerializer(typeof(CameraLayout)).Deserialize(stream);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException
+                || ex is InvalidOperationException || ex is InvalidCastException)
+            {
+                // An unreadable layout is the same as none
+                return null;
+            }
+            return LoadLegacy(legacyPath);
+        }
+
+        /// <returns>The older binary layout, or null if there is none or it can't be read</returns>
+        private static CameraLayout LoadLegacy(string legacyPath)
+        {
+            try
+            {
                 if (File.Exists(legacyPath))
                     using (FileStream stream = File.OpenRead(legacyPath))
                         return (CameraLayout)new BinaryFormatter { Binder = new LayoutBinder() }.Deserialize(stream);
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException
-                || ex is InvalidOperationException || ex is SerializationException || ex is InvalidCastException)
+            catch (Exception)
             {
-                // An unreadable layout is the same as none
+                // BinaryFormatter can throw almost anything on a damaged file, and that file is
+                // only ever read, never repaired, so any failure means there is no layout
             }
             return null;
         }

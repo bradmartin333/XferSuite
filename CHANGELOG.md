@@ -35,5 +35,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Inline Positions no longer crashes, or shows `NaN%`, when every position is filtered out.
 - Plots redraw after the window is maximized or snapped, saved plots keep the on-screen X:Y scale, and saving no longer leaks memory.
 - The print list no longer flickers when prints are selected.
-- The Camera viewer no longer leaks memory with every frame, and reliably saves and restores its layout on every PC, even with the camera unplugged or a monitor disconnected.
+- The Camera viewer no longer leaks memory with every frame, and reliably saves and restores its layout on every PC, even with the camera unplugged, a monitor disconnected or a damaged layout file from an older version.
 - Unexpected errors show a short message and are logged to `%LOCALAPPDATA%\XferSuite\error.log`.
