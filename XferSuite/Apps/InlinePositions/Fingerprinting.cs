@@ -198,6 +198,8 @@ namespace XferSuite.Apps.InlinePositions
                 }
             }
 
+            // One series for every arrow instead of one per arrow, so large prints draw quickly
+            ArrowSeries arrows = new ArrowSeries() { LineStyle = LineStyle.Solid, StrokeThickness = 2 };
             IDictionary<string, Metro.Position[]> plotDataByPrint = Metro.groupByPrint(plotData);
             if (!_ShowEntropy)
             {
@@ -205,9 +207,12 @@ namespace XferSuite.Apps.InlinePositions
                 {
                     Metro.Position[] printData = Metro.printFrom(plotDataByPrint, _prints[idx]);
                     double[] normError = Metro.normErrorRange(printData, xErrorMedian, yErrorMedian);
+                    if (normError.Length == 0) continue;
+                    double min = normError.Min();
+                    double max = normError.Max();
                     for (int i = 0; i < printData.Length; i++)
                     {
-                        vectorPlot.Series.Add(PlotVector(printData[i], normError, normError[i], xErrorMedian, yErrorMedian, idx));
+                        PlotVector(arrows, printData[i], min, max, normError[i], xErrorMedian, yErrorMedian, idx);
                     }
                 }
             }
@@ -220,15 +225,17 @@ namespace XferSuite.Apps.InlinePositions
                     printData[idx] = Metro.printFrom(plotDataByPrint, _prints[idx]);
                     printEntropy[idx] = Metro.nextMagnitudeEntropy(printData[idx], xErrorMedian, yErrorMedian) / 1e10;
                 }
+                double min = Math.Min(_EntropyLowerBound, _EntropyUpperBound);
+                double max = Math.Max(_EntropyLowerBound, _EntropyUpperBound);
                 foreach (int idx in loopSet)
                 {
                     for (int i = 0; i < printData[idx].Length; i++)
                     {
-                        vectorPlot.Series.Add(PlotVector(printData[idx][i], 
-                            new double[] { _EntropyLowerBound, _EntropyUpperBound }, printEntropy[idx], xErrorMedian, yErrorMedian, idx));
+                        PlotVector(arrows, printData[idx][i], min, max, printEntropy[idx], xErrorMedian, yErrorMedian, idx);
                     }
                 }
             }
+            vectorPlot.Series.Add(arrows);
 
             LinearAxis myXaxis = new LinearAxis()
             {
@@ -366,7 +373,9 @@ namespace XferSuite.Apps.InlinePositions
                 }));
         }
 
-        private LineSeries PlotVector(Metro.Position vector, double[] colorRangeVals, double colorVal, double xErrorMedian, double yErrorMedian, int idx)
+        /// <summary>Adds the arrow for one position</summary>
+        private void PlotVector(ArrowSeries arrows, Metro.Position vector,
+            double colorMin, double colorMax, double colorVal, double xErrorMedian, double yErrorMedian, int idx)
         {
             double adjusted_xe = (vector.XE - xErrorMedian) * VectorMagnitude;
             double adjusted_ye = (vector.YE - yErrorMedian) * VectorMagnitude;
@@ -386,20 +395,11 @@ namespace XferSuite.Apps.InlinePositions
                 toP.Y + radius * Math.Sin(angle + arrowheadAngle)
             );
 
-            Color color = Lux2Color((colorVal - colorRangeVals.Max()) / (colorRangeVals.Max() - colorRangeVals.Min()));
-            LineSeries post = new LineSeries() { Color = OxyColor.FromRgb(color.R, color.G, color.B), LineStyle = LineStyle.Solid, StrokeThickness = 0.5 };
-            post.TrackerFormatString = post.TrackerFormatString + Environment.NewLine + 
+            Color color = Lux2Color((colorVal - colorMax) / (colorMax - colorMin));
+            arrows.AddArrow(fromP, toP, arrowheadA, arrowheadB, OxyColor.FromRgb(color.R, color.G, color.B),
                 PrintList.Items[idx].ToString() + Environment.NewLine +
                 "Error: (" + vector.XE + ", " + vector.YE + ")" + Environment.NewLine +
-                "Color Value: " + Math.Round(colorVal, 6).ToString();
-            post.StrokeThickness = 2;
-            post.Points.Add(fromP);
-            post.Points.Add(toP);
-            post.Points.Add(arrowheadA);
-            post.Points.Add(arrowheadB);
-            post.Points.Add(toP);
-
-            return post;
+                "Color Value: " + Math.Round(colorVal, 6).ToString());
         }
 
         public static Color Lux2Color(double lux)

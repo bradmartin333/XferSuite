@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Inline Positions draws the histogram normal curves faster on large files.
 - Opening an Inlinepositions file is faster, because the format check reads only the header instead of the whole file.
 - Inline Positions, Fingerprint and Angleprint redraw faster on files with many prints.
+- Fingerprint and Angleprint draw and show hover details faster on large prints. They now draw every arrow or point in one plot series instead of one series each, and Fingerprint works out each print's colour range once instead of once per arrow. The plots look the same.
 - CI now runs on pull requests and on pushes to `develop` as well as `master`, builds the whole solution as `Release|x64` (the configuration the installer ships), and uses current versions of the checkout, MSBuild and NuGet actions.
 - The installer script uses paths relative to itself instead of a fixed `F:\source\XferSuite` folder, so it builds from any clone. It picks up the build output with wildcards instead of a hand-written file list, and no longer ships the unused XML doc files.
 - Updating now downloads the installer attached to the latest GitHub release instead of the copy committed to `master`, and checks it against the release's published SHA-256 before running it. If the check fails, the download is deleted and the download page opens instead.

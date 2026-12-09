@@ -130,9 +130,16 @@ namespace XferSuite.Apps.InlinePositions
             IDictionary<string, Metro.Position[]> plotDataByPrint = Metro.groupByPrint(plotData);
             foreach (int idx in loopSet)
                 printData[idx] = Metro.printFrom(plotDataByPrint, _Prints[idx]);
+
+            // One series for every point instead of one per point, so large prints draw quickly
+            MarkerSeries markers = new MarkerSeries();
             foreach (int idx in loopSet)
-                for (int i = 0; i < printData[idx].Length; i++)
-                    anglePlot.Series.Add(PlotAngle(printData[idx][i], idx));
+                foreach (Metro.Position pos in printData[idx])
+                    markers.AddMarker(pos.X, pos.Y, _PointMagnitude * Math.Abs(pos.AE),
+                        pos.AE > 0 ? OxyColors.Blue : OxyColors.Red,
+                        PrintList.Items[idx].ToString() + Environment.NewLine +
+                        "Angle Error: " + Math.Round(pos.AE, 6).ToString());
+            anglePlot.Series.Add(markers);
 
             LinearAxis myXaxis = new LinearAxis()
             {
@@ -190,19 +197,6 @@ namespace XferSuite.Apps.InlinePositions
             anglePlot.Axes.Add(myXaxis);
             anglePlot.Axes.Add(myYaxis);
             plot.Model = anglePlot;
-        }
-
-        private ScatterSeries PlotAngle(Metro.Position pos, int idx)
-        {
-            ScatterSeries post = new ScatterSeries() { 
-                MarkerType = MarkerType.Circle,
-                MarkerFill = pos.AE > 0 ? OxyColors.Blue : OxyColors.Red,
-                MarkerSize = _PointMagnitude * Math.Abs(pos.AE) };
-            post.TrackerFormatString = post.TrackerFormatString + Environment.NewLine + 
-                PrintList.Items[idx].ToString() + Environment.NewLine + 
-                "Angle Error: " + Math.Round(pos.AE, 6).ToString();
-            post.Points.Add(new ScatterPoint(pos.X, pos.Y));
-            return post;
         }
 
         private void BtnSavePlot_Click(object sender, EventArgs e)
