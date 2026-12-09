@@ -124,7 +124,6 @@ namespace XferSuite.Apps.InlinePositions
             InitializeComponent();
             // Each entry has two lines of text, and the font grows with display scaling
             PrintList.ItemHeight = Math.Max(PrintList.ItemHeight, 2 * PrintList.Font.Height + 6);
-            ResizeEnd += Fingerprinting_ResizeEnd;
 
             _raw = data;
             Tuple<Metro.Position[], Metro.Position[]> _splitData = Metro.missingData(_raw);
@@ -146,11 +145,7 @@ namespace XferSuite.Apps.InlinePositions
             }
 
             MakePlot();
-        }
-
-        private void Fingerprinting_ResizeEnd(object sender, EventArgs e)
-        {
-            MakePlot();
+            Utility.ResizeRedraw.Attach(this, MakePlot);
         }
 
         private readonly Metro.Position[] _raw; // Gets split into data and missing

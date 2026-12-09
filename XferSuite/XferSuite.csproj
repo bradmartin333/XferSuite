@@ -291,6 +291,7 @@
     <Compile Include="Apps\InlinePositions\PrintGlyph.cs" />
     <Compile Include="Apps\InlinePositions\StatsTable.cs" />
     <Compile Include="Utility\PaletteHost.cs" />
+    <Compile Include="Utility\ResizeRedraw.cs" />
     <Compile Include="Utility\PlexiGlass.cs">
       <SubType>Form</SubType>
     </Compile>

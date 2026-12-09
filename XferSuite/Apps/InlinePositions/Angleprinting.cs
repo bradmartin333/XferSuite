@@ -71,7 +71,6 @@ namespace XferSuite.Apps.InlinePositions
         public Angleprinting(Metro.Position[] data)
         {
             InitializeComponent();
-            ResizeEnd += Angleprinting_ResizeEnd;
 
             _Raw = data;
             Tuple<Metro.Position[], Metro.Position[]> _splitData = Metro.missingData(_Raw);
@@ -94,11 +93,7 @@ namespace XferSuite.Apps.InlinePositions
             }
 
             MakePlot();
-        }
-
-        private void Angleprinting_ResizeEnd(object sender, EventArgs e)
-        {
-            MakePlot();
+            Utility.ResizeRedraw.Attach(this, MakePlot);
         }
 
         private void PrintList_SelectedIndexChanged(object sender, EventArgs e)
