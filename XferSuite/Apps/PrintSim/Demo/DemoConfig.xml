@@ -1,0 +1,15 @@
+<config>
+  <Printer>Demo tool</Printer>
+  <MaxStageRangeX>500</MaxStageRangeX>
+  <MaxStageRangeY>500</MaxStageRangeY>
+  <SourceWaferOriginX>130</SourceWaferOriginX>
+  <SourceWaferOriginY>300</SourceWaferOriginY>
+  <TargetWaferOriginX>360</TargetWaferOriginX>
+  <TargetWaferOriginY>300</TargetWaferOriginY>
+  <SourceWaferSize>150</SourceWaferSize>
+  <TargetWaferSize>200</TargetWaferSize>
+  <CleanTapeOriginX>300</CleanTapeOriginX>
+  <CleanTapeOriginY>85</CleanTapeOriginY>
+  <CleanTapeZoneLength>37</CleanTapeZoneLength>
+  <CleanTapeZoneWidth>15</CleanTapeZoneWidth>
+</config>

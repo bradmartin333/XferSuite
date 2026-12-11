@@ -47,9 +47,6 @@ namespace XferSuite
                 case 0:
                     path = OpenFile("Open an Inlinepositions File", "txt file (*.txt)|*.txt");
                     break;
-                case 1:
-                    path = OpenFile("Open a HeightSensorLog File", "txt file (*.txt)|*.txt");
-                    break;
                 case 2:
                     path = OpenFile("Open a SEYRUP file", "SEYRUP file (*.seyrup)|*.seyrup");
                     break;
@@ -74,8 +71,8 @@ namespace XferSuite
                 case 1:
                     using (new Utility.HourGlass())
                     {
-                        if (!VerifyPath(path, idx)) return;
-                        form = new Apps.XYZplotter.Plotter(path);
+                        // Opens on the demo; the window's buttons open real files
+                        form = new Apps.PrintSim.PrintSimulator();
                     }
                     break;
                 case 2:
@@ -157,9 +154,6 @@ namespace XferSuite
             {
                 case 0:
                     result = Metro.verify(path);
-                    break;
-                case 1:
-                    result = Zed.verify(path);
                     break;
                 default:
                     break;

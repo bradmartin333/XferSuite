@@ -707,298 +707,722 @@ module Placement =
             ResidualY3Sigma = passing |> Array.map (fun p -> p.YE * 1e3) |> threeSigma },
         passing
 
-module Zed =
-    type Axes =
-        | None = 0
-        | X = 1
-        | Y = 2
-        | Z = 3
-        | H = 4
-        | I = 5
-        | ZH = 6
+/// Simulates a print cycle: where the stage goes to pick, print and clean for each
+/// transfer of a transfer map, from an XferPrint recipe (.xrec) and tool config
+module PrintSim =
+    open System.Globalization
+    open System.Xml.Linq
 
-    let verify (path: string) =
-        let data = File.ReadAllLines path
+    /// A stage position or offset in mm
+    type Vec = { X: float; Y: float }
 
-        if data.Length < 2 then
-            0 //Insufficient Data/Empty File
-        else
-            let firstLineCols = data.[0].Split('\t')
+    let vec x y : Vec = { X = x; Y = y }
 
-            if firstLineCols.Length < 2 then
-                3 // Not enough cols
-            else if firstLineCols.[1] = "NEWSCAN" then
-                1
+    /// A count of columns (X) and rows (Y)
+    type Grid = { Cols: int; Rows: int }
+
+    type Source =
+        { R1C1: Vec
+          Regions: Grid
+          RegionPitch: Vec
+          Clusters: Grid
+          ClusterPitch: Vec
+          ChipletPitch: Vec }
+
+    type Target =
+        { R1C1: Vec
+          Clusters: Grid
+          ClusterPitch: Vec
+          Prints: Grid
+          PrintPitch: Vec }
+
+    type Stamp = { Posts: Grid; PostPitch: Vec }
+
+    type Clean =
+        { Origin: Vec
+          /// The tape is laid out by the Clean section's cluster and chiplet pitches
+          /// instead of by the stamp size and the source chiplet pitch
+          Custom: bool
+          ClusterPitch: Vec
+          ChipletPitch: Vec
+          /// Prints per clean site when the map doesn't give clean sites
+          Frequency: int
+          /// The recipe cleans before its first print, so auto cleaning starts one site later
+          StartWithClean: bool }
+
+    type Recipe =
+        { Name: string
+          AutoClean: bool
+          Source: Source
+          Target: Target
+          Stamp: Stamp
+          Clean: Clean }
+
+    /// The cleaning tape zone
+    type Tape =
+        { /// Corner with the largest X and Y
+          Origin: Vec
+          /// Length along X and width along Y
+          Size: Vec }
+
+    /// The parts of XferPrintConfig.xml the simulation draws. A part the config doesn't have,
+    /// or can't be read, is None and explained in Problems.
+    type Tool =
+        { Name: string
+          SourceWafer: Vec option
+          TargetWafer: Vec option
+          SourceDiameter: float
+          TargetDiameter: float
+          StageRange: Vec option
+          Tape: Tape option
+          Problems: string list }
+
+    type Pick =
+        { RegionRow: int
+          RegionCol: int
+          Row: int
+          Col: int
+          Index: int }
+
+    type Place =
+        { RegionRow: int
+          RegionCol: int
+          Row: int
+          Col: int
+          /// For repair maps, the device in the print site to print, counted in stamp posts;
+          /// 1, 1 otherwise
+          StampRow: int
+          StampCol: int }
+
+    type CleanSite = { Row: int; Col: int; Index: int }
+
+    type Transfer =
+        { Id: int
+          Pick: Pick
+          Place: Place
+          Clean: CleanSite option }
+
+    type TransferMap =
+        { Transfers: Transfer []
+          /// Times the transfers are run in a row
+          LoopCount: int }
+
+    let private invariant = CultureInfo.InvariantCulture
+
+    let private parseFloat (what: string) (s: string) =
+        match Double.TryParse(s.Trim(), NumberStyles.Float, invariant) with
+        | true, v -> v
+        | _ -> failwithf "%s is not a number: \"%s\"" what s
+
+    let private parseInt (what: string) (s: string) =
+        match Int32.TryParse(s.Trim(), NumberStyles.Integer, invariant) with
+        | true, v -> v
+        | _ -> failwithf "%s is not a whole number: \"%s\"" what s
+
+    let private element (parent: XElement) (name: string) =
+        match parent.Element(XName.Get name) with
+        | null -> failwithf "%s is missing %s" parent.Name.LocalName name
+        | e -> e
+
+    let private optionalElement (parent: XElement) (name: string) =
+        match parent with
+        | null -> None
+        | p ->
+            match p.Element(XName.Get name) with
+            | null -> None
+            | e -> Some e.Value
+
+    let private num (parent: XElement) name =
+        parseFloat name (element parent name).Value
+
+    let private numOr fallback (parent: XElement) name =
+        optionalElement parent name
+        |> Option.map (parseFloat name)
+        |> Option.defaultValue fallback
+
+    let private count (parent: XElement) name = int (Math.Round(num parent name))
+
+    let private vecOf parent xName yName = vec (num parent xName) (num parent yName)
+
+    let private gridOf parent xName yName =
+        { Cols = count parent xName
+          Rows = count parent yName }
+
+    let private flag (parent: XElement) name =
+        match optionalElement parent name with
+        | Some v ->
+            match v.Trim().ToLowerInvariant() with
+            | "1"
+            | "true" -> true
+            | _ -> false
+        | None -> false
+
+    let private root (doc: XDocument) (name: string) (what: string) =
+        if isNull doc.Root || doc.Root.Name.LocalName <> name then
+            failwithf "Not %s" what
+
+        doc.Root
+
+    /// Reads a recipe from the XML of an .xrec file
+    let parseRecipe (doc: XDocument) : Recipe =
+        let r = root doc "ProcessParameters" "an XferPrint recipe"
+        let recipe = element r "Recipe"
+        let source = element r "Source"
+        let target = element r "Target"
+        let stamp = element r "Stamp"
+        // Older recipes may not have a Clean section
+        let clean = r.Element(XName.Get "Clean")
+
+        let sourceData: Source =
+            { R1C1 = vecOf source "SourceR1C1XPosGlobal" "SourceR1C1YPosGlobal"
+              Regions = gridOf source "SourceXRegions" "SourceYRegions"
+              RegionPitch = vecOf source "SourceXRegionsPitch" "SourceYRegionsPitch"
+              Clusters = gridOf source "SourceXClusters" "SourceYClusters"
+              ClusterPitch = vecOf source "SourceXClusterPitch" "SourceYClusterPitch"
+              ChipletPitch = vecOf source "SourceXChipletPitch" "SourceYChipletPitch" }
+
+        let cleanVec xName yName (fallback: Vec) =
+            vec (numOr fallback.X clean xName) (numOr fallback.Y clean yName)
+
+        { Name = (element recipe "Name").Value
+          AutoClean = flag recipe "RecipeAutoCleanEnable"
+          Source = sourceData
+          Target =
+            { R1C1 = vecOf target "TargetR1C1XPosGlobal" "TargetR1C1YPosGlobal"
+              Clusters = gridOf target "TargetXClusters" "TargetYClusters"
+              ClusterPitch = vecOf target "TargetXClusterPitch" "TargetYClusterPitch"
+              Prints = gridOf target "TargetXPrints" "TargetYPrints"
+              PrintPitch = vecOf target "TargetXPrintPitch" "TargetYPrintPitch" }
+          Stamp =
+            { Posts = gridOf stamp "StampXPosts" "StampYPosts"
+              PostPitch = vecOf stamp "StampXPostPitch" "StampYPostPitch" }
+          Clean =
+            { Origin = cleanVec "CleanXOrigin" "CleanYOrigin" (vec 0.0 0.0)
+              Custom = flag clean "CustomClean"
+              ClusterPitch = cleanVec "CleanXClusterPitch" "CleanYClusterPitch" (vec 0.0 0.0)
+              ChipletPitch = cleanVec "CleanXChipletPitch" "CleanYChipletPitch" sourceData.ChipletPitch
+              Frequency = max 1 (int (numOr 1.0 clean "AutoCleanFreq"))
+              StartWithClean = flag clean "StartRecipeClean" } }
+
+    let loadRecipe (path: string) = parseRecipe (XDocument.Load path)
+
+    /// Reads the tool layout from the XML of XferPrintConfig.xml
+    let parseTool (doc: XDocument) : Tool =
+        let c = root doc "config" "an XferPrint config file"
+        // Some configs don't give each wafer's size, only the chuck leveling wafer's
+        let waferSize = numOr 150.0 c "ChuckLevelWaferDiameter"
+
+        let read name =
+            match optionalElement c name with
+            | None -> Error(sprintf "no %s" name)
+            | Some v ->
+                try
+                    Ok(parseFloat name v)
+                with _ ->
+                    Error(sprintf "%s \"%s\", which isn't a number" name (v.Trim()))
+
+        let errors results =
+            results
+            |> List.choose (function
+                | Error e -> Some e
+                | Ok _ -> None)
+            |> String.concat " and "
+
+        let pair xName yName =
+            match read xName, read yName with
+            | Ok x, Ok y -> Ok(vec x y)
+            | x, y -> Error(errors [ x; y ])
+
+        let problems = ResizeArray<string>()
+
+        let part consequence result =
+            match result with
+            | Ok v -> Some v
+            | Error e ->
+                problems.Add(sprintf "The tool config has %s, so %s" e consequence)
+                None
+
+        let tape =
+            match pair "CleanTapeOriginX" "CleanTapeOriginY", pair "CleanTapeZoneLength" "CleanTapeZoneWidth" with
+            | Ok origin, Ok size -> Ok { Origin = origin; Size = size }
+            | origin, size -> Error(errors [ origin; size ])
+
+        { Name = optionalElement c "Printer" |> Option.defaultValue ""
+          SourceWafer = pair "SourceWaferOriginX" "SourceWaferOriginY" |> part "the source wafer isn't drawn"
+          TargetWafer = pair "TargetWaferOriginX" "TargetWaferOriginY" |> part "the target wafer isn't drawn"
+          SourceDiameter = numOr waferSize c "SourceWaferSize"
+          TargetDiameter = numOr waferSize c "TargetWaferSize"
+          StageRange = pair "MaxStageRangeX" "MaxStageRangeY" |> part "positions aren't checked against the stage range"
+          Tape = tape |> part "auto cleans can't be placed and cleans aren't checked against the tape"
+          Problems = List.ofSeq problems }
+
+    let loadTool (path: string) = parseTool (XDocument.Load path)
+
+    let private attr (e: XElement) (name: string) =
+        match e.Attribute(XName.Get name) with
+        | null -> failwithf "%s is missing %s" e.Name.LocalName name
+        | a -> parseInt name a.Value
+
+    let private attrOr fallback (e: XElement) (name: string) =
+        match e.Attribute(XName.Get name) with
+        | null -> fallback
+        | a -> parseInt name a.Value
+
+    /// Reads a transfer map from the XML of an .xmap file
+    let parseMapXml (doc: XDocument) : TransferMap =
+        let m = root doc "TransferMap" "a transfer map"
+
+        let transfers =
+            (element m "Transfers").Elements(XName.Get "Transfer")
+            |> Seq.mapi (fun i t ->
+                let pick = element t "Pick"
+                let print = element t "Print"
+
+                { Id = attrOr (i + 1) t "UniqueID"
+                  Pick =
+                    { RegionRow = attr pick "RegionRow"
+                      RegionCol = attr pick "RegionColumn"
+                      Row = attr pick "Row"
+                      Col = attr pick "Column"
+                      Index = attr pick "Index" }
+                  Place =
+                    { RegionRow = attr print "RegionRow"
+                      RegionCol = attr print "RegionColumn"
+                      Row = attr print "Row"
+                      Col = attr print "Column"
+                      StampRow = attrOr 1 print "StampRow"
+                      StampCol = attrOr 1 print "StampColumn" }
+                  Clean =
+                    match t.Element(XName.Get "Clean") with
+                    | null -> None
+                    | c ->
+                        Some
+                            { Row = attr c "Row"
+                              Col = attr c "Column"
+                              Index = attr c "Index" } })
+            |> Seq.toArray
+
+        { Transfers = transfers
+          LoopCount =
+            optionalElement m "LoopCount"
+            |> Option.map (parseInt "LoopCount" >> max 1)
+            |> Option.defaultValue 1 }
+
+    /// The header names each value of a CSV transfer map can have: current, then legacy
+    let private csvColumns =
+        [ "id", [ "UniqueID" ]
+          "srr", [ "Pick.RegionRow"; "srr" ]
+          "src", [ "Pick.RegionColumn"; "src" ]
+          "sr", [ "Pick.Row"; "sr" ]
+          "sc", [ "Pick.Column"; "sc" ]
+          "si", [ "Pick.Index"; "si" ]
+          "trr", [ "Place.RegionRow"; "Print.RegionRow"; "trr" ]
+          "trc", [ "Place.RegionColumn"; "Print.RegionColumn"; "trc" ]
+          "tr", [ "Place.Row"; "Print.Row"; "tr" ]
+          "tc", [ "Place.Column"; "Print.Column"; "tc" ]
+          "str", [ "Stamp.Row" ]
+          "stc", [ "Stamp.Column" ]
+          "cr", [ "Clean.Row"; "cr" ]
+          "cc", [ "Clean.Column"; "cc" ]
+          "ci", [ "Clean.Index"; "ci" ] ]
+
+    /// Reads a transfer map from the lines of a CSV cycle file (.csv or .txt)
+    let parseMapCsv (lines: string []) : TransferMap =
+        let rows =
+            lines
+            |> Array.mapi (fun i l -> i + 1, l)
+            |> Array.filter (fun (_, l) -> l.Trim() <> "")
+
+        if rows.Length = 0 then
+            failwith "The cycle file is empty"
+
+        let header =
+            (snd rows.[0]).Split(',')
+            |> Array.map (fun h -> h.Trim())
+
+        let columnOf key =
+            let names = csvColumns |> List.find (fst >> (=) key) |> snd
+
+            header
+            |> Array.tryFindIndex (fun h ->
+                names
+                |> List.exists (fun n -> String.Equals(h, n, StringComparison.OrdinalIgnoreCase)))
+
+        let cols =
+            csvColumns
+            |> List.map (fun (key, _) -> key, columnOf key)
+            |> Map.ofList
+
+        let required =
+            [ "srr"; "src"; "sr"; "sc"; "si"; "trr"; "trc"; "tr"; "tc" ]
+
+        if required |> List.exists (fun k -> cols.[k].IsNone) then
+            failwith "Not a transfer map: the header needs pick and place columns"
+
+        let hasClean =
+            [ "cr"; "cc"; "ci" ]
+            |> List.forall (fun k -> cols.[k].IsSome)
+
+        let transfers =
+            rows
+            |> Array.skip 1
+            |> Array.mapi (fun i (lineNum, line) ->
+                let values = line.Split(',')
+
+                let get key =
+                    match cols.[key] with
+                    | Some c when c < values.Length && values.[c].Trim() <> "" ->
+                        Some(parseInt (sprintf "Line %d, %s" lineNum header.[c]) values.[c])
+                    | _ -> None
+
+                let req key =
+                    match get key with
+                    | Some v -> v
+                    | None -> failwithf "Line %d is missing %s" lineNum header.[cols.[key].Value]
+
+                { Id = get "id" |> Option.defaultValue (i + 1)
+                  Pick =
+                    { RegionRow = req "srr"
+                      RegionCol = req "src"
+                      Row = req "sr"
+                      Col = req "sc"
+                      Index = req "si" }
+                  Place =
+                    { RegionRow = req "trr"
+                      RegionCol = req "trc"
+                      Row = req "tr"
+                      Col = req "tc"
+                      StampRow = get "str" |> Option.defaultValue 1
+                      StampCol = get "stc" |> Option.defaultValue 1 }
+                  Clean =
+                    if hasClean then
+                        Some
+                            { Row = req "cr"
+                              Col = req "cc"
+                              Index = req "ci" }
+                    else
+                        None })
+
+        { Transfers = transfers; LoopCount = 1 }
+
+    /// Reads a transfer map the way XferPrint does: .csv and .txt files are cycle files,
+    /// anything else is XML
+    let loadMap (path: string) =
+        match IO.Path.GetExtension(path).ToLowerInvariant() with
+        | ".csv"
+        | ".txt" -> parseMapCsv (File.ReadAllLines path)
+        | _ -> parseMapXml (XDocument.Load path)
+
+    /// Width and height of the stamp's posts
+    let stampSize (r: Recipe) =
+        vec (float r.Stamp.Posts.Cols * r.Stamp.PostPitch.X) (float r.Stamp.Posts.Rows * r.Stamp.PostPitch.Y)
+
+    /// Chiplets under one stamp post pitch, which a pick or clean index steps through
+    let indexGrid (postPitch: Vec) (chipletPitch: Vec) =
+        let fit post chiplet =
+            if chiplet > 0.0 then
+                max 1 (int (Math.Round(post / chiplet)))
             else
-                3
+                1
 
-    type Position =
-        { Time: System.DateTime
-          X: float
-          Y: float
-          Z: float
-          H: float
-          I: float }
+        { Cols = fit postPitch.X chipletPitch.X
+          Rows = fit postPitch.Y chipletPitch.Y }
 
-    let toPosition (csvData: string) =
-        let columns = csvData.Split('\t')
-        let Time = System.DateTime.Parse(columns.[0])
-        let X = float columns.[1]
-        let Y = float columns.[2]
-        let mutable H = float columns.[3] * 1e3
-        if columns.[3] = "NaN" then H <- 0.0
-        let mutable Z = 0.0
-        let mutable I = 0.0
+    /// Offset of a 1-based index, filled along X first
+    let indexOffset (g: Grid) (chipletPitch: Vec) (index: int) =
+        let i = max 0 (index - 1)
+        vec (float (i % g.Cols) * chipletPitch.X) (float (i / g.Cols) * chipletPitch.Y)
 
-        if columns.Length > 4 then
-            Z <- -1.0 * float columns.[4]
+    /// The stage moves the opposite way to the features, so each offset from R1C1 is subtracted
+    let private toStage (r1c1: Vec) (offset: Vec) = vec (r1c1.X - offset.X) (r1c1.Y - offset.Y)
 
-        if columns.Length > 5 then
-            I <- float columns.[5]
+    let private cellOffset (pitch: Vec) row col =
+        vec (float (col - 1) * pitch.X) (float (row - 1) * pitch.Y)
 
-        { Time = Time
-          X = X
-          Y = Y
-          Z = Z
-          H = H
-          I = I }
+    let private add (a: Vec) (b: Vec) = vec (a.X + b.X) (a.Y + b.Y)
 
-    let getAxisMinMax (data: double []) = (data.Minimum(), data.Maximum())
+    /// Stage position of a pick: the stamp's center when it picks
+    let pickPosition (r: Recipe) (p: Pick) =
+        let s = r.Source
 
-    let getAxis (data: Position []) (axis: int) (flip: bool) =
-        let orientation =
-            match flip with
-            | true -> -1.0
-            | false -> 1.0
+        add (cellOffset s.RegionPitch p.RegionRow p.RegionCol) (cellOffset s.ClusterPitch p.Row p.Col)
+        |> add (indexOffset (indexGrid r.Stamp.PostPitch s.ChipletPitch) s.ChipletPitch p.Index)
+        |> toStage s.R1C1
 
-        match axis with
-        | 1 -> data |> Array.map (fun x -> x.X * orientation)
-        | 2 -> data |> Array.map (fun x -> x.Y * orientation)
-        | 3 -> data |> Array.map (fun x -> x.Z * orientation)
-        | 4 -> data |> Array.map (fun x -> x.H * orientation)
-        | 5 -> data |> Array.map (fun x -> x.I * orientation)
-        | 6 ->
-            data
-            |> Array.map (fun x -> (x.Z + (x.H / 1e3)) * orientation)
-        | _ -> [| 0.0 |]
+    /// Stage position of a print: the stamp's center when it prints
+    let printPosition (r: Recipe) (p: Place) =
+        let t = r.Target
 
-    let getAxisSingle (p: Position) (axis: int) (flip: bool) =
-        let orientation =
-            match flip with
-            | true -> -1.0
-            | false -> 1.0
+        add (cellOffset t.ClusterPitch p.RegionRow p.RegionCol) (cellOffset t.PrintPitch p.Row p.Col)
+        |> add (cellOffset r.Stamp.PostPitch p.StampRow p.StampCol)
+        |> toStage t.R1C1
 
-        match axis with
-        | 1 -> p.X * orientation
-        | 2 -> p.Y * orientation
-        | 3 -> p.Z * orientation
-        | 4 -> p.H * orientation
-        | 5 -> p.I * orientation
-        | 6 -> p.Z + ((p.H / 1e3)) * orientation
-        | _ -> 0.0
-
-    let filterData (data: Position []) (axis: int) (min: float) (max: float) =
-        if axis > 0 && (min <> 0.0 || max <> 0.0) then
-            match axis with
-            | 1 ->
-                data
-                |> Array.filter (fun x -> x.X >= min && max >= x.X)
-            | 2 ->
-                data
-                |> Array.filter (fun x -> x.Y >= min && max >= x.Y)
-            | 3 ->
-                data
-                |> Array.filter (fun x -> x.Z >= min && max >= x.Z)
-            | 5 ->
-                data
-                |> Array.filter (fun x -> x.I >= min && max >= x.I)
-            | _ -> data
+    /// Size of one clean site, and the pitch its index steps by
+    let cleanCell (r: Recipe) =
+        if r.Clean.Custom then
+            r.Clean.ClusterPitch, r.Clean.ChipletPitch
         else
-            data
+            stampSize r, r.Source.ChipletPitch
 
-    let scatterPolynomial (xData: double []) (yData: double []) =
-        MathNet.Numerics.Fit.Polynomial(xData, yData, 3)
+    /// Stage position of a clean: the middle of its site on the tape, which starts at the
+    /// recipe's clean origin
+    let cleanPosition (r: Recipe) (c: CleanSite) =
+        let cell, chipletPitch = cleanCell r
 
-    let rSquared (model: double []) (observed: double []) =
-        System.Math.Round(MathNet.Numerics.GoodnessOfFit.RSquared(model, observed), 3)
+        add (cellOffset cell c.Row c.Col) (indexOffset (indexGrid r.Stamp.PostPitch chipletPitch) chipletPitch c.Index)
+        |> add (vec (cell.X / 2.0) (cell.Y / 2.0))
+        |> toStage r.Clean.Origin
 
-    let linearFit (xData: double []) (yData: double []) =
-        MathNet.Numerics.Fit.Line(xData, yData)
+    /// Centers of the stamp's posts with the stage at a position. Later post columns and rows
+    /// are at lower stage positions, like the features they pick and print.
+    let postCenters (r: Recipe) (p: Vec) =
+        let size = stampSize r
+        let pitch = r.Stamp.PostPitch
+        let first = vec (p.X + size.X / 2.0 - pitch.X / 2.0) (p.Y + size.Y / 2.0 - pitch.Y / 2.0)
 
-    // Everything below here pertains to creating a best fit plane
-    // from a point cloud
-    // This work is largely based on Emil Ernerfeldt's blog post here:
-    // http://www.ilikebigbits.com/2017_09_25_plane_from_points_2.html
+        [| for row in 0 .. r.Stamp.Posts.Rows - 1 do
+               for col in 0 .. r.Stamp.Posts.Cols - 1 do
+                   yield vec (first.X - float col * pitch.X) (first.Y - float row * pitch.Y) |]
 
-    type Vec2 = { X: float; Y: float }
+    /// Where a print puts devices: its print site's stage position and the centers of the
+    /// devices it fills. A normal print fills a device under every post. A repair print moves
+    /// the stamp by whole post pitches, so that its first post lands on the site's device at the
+    /// map's stamp row and column, and fills only that device.
+    let printedDevices (r: Recipe) (p: Place) =
+        let site = printPosition r { p with StampRow = 1; StampCol = 1 }
+        let devices = postCenters r site
 
-    let toVec2 (x: float) (y: float) = { X = x; Y = y }
-
-    type Vec3 = { X: float; Y: float; Z: float }
-
-    let posToVec3 (p: Position) = { X = p.X; Y = p.Y; Z = p.H }
-
-    let nVec3 (a: float) = { X = a; Y = a; Z = a }
-
-    let zeroVec3 = { X = 0.; Y = 0.; Z = 0. }
-
-    let oneVec3 = { X = 1.; Y = 1.; Z = 1. }
-
-    let xVec3 = { X = 1.; Y = 0.; Z = 0. }
-
-    let yVec3 = { X = 0.; Y = 1.; Z = 0. }
-
-    let dotVec3 (a: Vec3) (b: Vec3) = a.X * b.X + a.Y * b.Y + a.Z * b.Z
-
-    let dotOneVec3 (v: Vec3) = v.X * 1. + v.Y * 1. + v.Z * 1.
-
-    let addVec3 (a: Vec3) (b: Vec3) =
-        { X = a.X + b.X
-          Y = a.Y + b.Y
-          Z = a.Z + b.Z }
-
-    let subtractVec3 (a: Vec3) (b: Vec3) =
-        { X = a.X - b.X
-          Y = a.Y - b.Y
-          Z = a.Z - b.Z }
-
-    let divideVec3 (a: Vec3) (b: Vec3) =
-        { X = a.X / b.X
-          Y = a.Y / b.Y
-          Z = a.Z / b.Z }
-
-    let multiplyVec3 (a: Vec3) (b: Vec3) =
-        { X = a.X * b.X
-          Y = a.Y * b.Y
-          Z = a.Z * b.Z }
-
-    let normalizeVec3 (v: Vec3) =
-        divideVec3 v (nVec3 (Math.Sqrt(v.X ** 2. + v.Y ** 2. + v.Z ** 2.)))
-
-    type Plane = { Centroid: Vec3; Normal: Vec3 }
-
-    let defaultPlane =
-        { Centroid = zeroVec3
-          Normal = zeroVec3 }
-
-    let distPlane (p: Plane) =
-        dotOneVec3 (multiplyVec3 p.Centroid p.Normal)
-
-    let projectPlane (p: Plane) (v: Vec3) =
-        let num = dotVec3 p.Normal v
-
-        let vec = multiplyVec3 p.Normal (nVec3 (num + (distPlane p)))
-
-        subtractVec3 v vec
-
-    let thetaRadians (p: Plane) : Vec2 =
-        let projStart = projectPlane p zeroVec3
-        let projX = projectPlane p xVec3
-        let projY = projectPlane p yVec3
-
-        toVec2
-            (Math.Atan((projX.Z - projStart.Z) / (projX.X - projStart.X)))
-            (Math.Atan((projY.Z - projStart.Z) / (projY.Y - projStart.Y)))
-
-    let thetaDegrees (p: Plane) : Vec2 =
-        let radians = thetaRadians p
-        toVec2 (radians.X * (180. / Math.PI)) (radians.Y * (180. / Math.PI))
-
-    type Covariance =
-        { XX: float
-          XY: float
-          XZ: float
-          YY: float
-          YZ: float
-          ZZ: float }
-
-    let defaultCovariance =
-        { XX = 0.
-          XY = 0.
-          XZ = 0.
-          YY = 0.
-          YZ = 0.
-          ZZ = 0. }
-
-    let addCovariance (c: Covariance) (v: Vec3) =
-        { XX = c.XX + (v.X * v.X)
-          XY = c.XY + (v.X * v.Y)
-          XZ = c.XZ + (v.X * v.Z)
-          YY = c.YY + (v.Y * v.Y)
-          YZ = c.YZ + (v.Y * v.Z)
-          ZZ = c.ZZ + (v.Z * v.Z) }
-
-    let averageCovariance (c: Covariance) (n: float) =
-        { XX = c.XX / n
-          XY = c.XY / n
-          XZ = c.XZ / n
-          YY = c.YY / n
-          YZ = c.YZ / n
-          ZZ = c.ZZ / n }
-
-    let detX (c: Covariance) = c.YY * c.ZZ - c.YZ * c.YZ
-
-    let detY (c: Covariance) = c.XX * c.ZZ - c.XZ * c.XZ
-
-    let detZ (c: Covariance) = c.XX * c.YY - c.XY * c.XY
-
-    let weightedDir (c: Covariance) =
-        let mutable out = zeroVec3
-        let detX = detX c
-        let axis_dir: Vec3 =
-            { X = detX
-              Y = c.XZ * c.YZ - c.XY * c.ZZ
-              Z = c.XY * c.YZ - c.XZ * c.YY }
-        let mutable weight = detX ** 2.
-        if dotVec3 out axis_dir < 0.0 then
-            weight <- -weight
-        out <- addVec3 out (multiplyVec3 axis_dir (nVec3 weight))
-        let detY = detY c
-        let axis_dir: Vec3 =
-            { X = c.XZ * c.YZ - c.XY * c.ZZ
-              Y = detY
-              Z = c.XY * c.XZ - c.YZ * c.XX }
-        let mutable weight = detY ** 2.
-        if dotVec3 out axis_dir < 0.0 then
-            weight <- -weight
-        out <- addVec3 out (multiplyVec3 axis_dir (nVec3 weight))
-        let detZ = detZ c
-        let axis_dir: Vec3 =
-            { X = c.XY * c.YZ - c.XZ * c.YY
-              Y = c.XY * c.XZ - c.YZ * c.XX
-              Z = detZ }
-        let mutable weight = detX ** 2.
-        if dotVec3 out axis_dir < 0. then
-            weight <- -weight
-        out <- addVec3 out (multiplyVec3 axis_dir (nVec3 weight))
-        out
-
-    let getPlaneVec (vecs: Vec3[]) =
-        let n = float vecs.Length
-        if n < 3. then
-            let p: Plane =
-                { Centroid = zeroVec3
-                  Normal = normalizeVec3 (weightedDir defaultCovariance) }
-            p
+        if p.StampRow = 1 && p.StampCol = 1 then
+            site, devices
+        elif p.StampRow >= 1 && p.StampRow <= r.Stamp.Posts.Rows
+             && p.StampCol >= 1 && p.StampCol <= r.Stamp.Posts.Cols then
+            site, [| devices.[(p.StampRow - 1) * r.Stamp.Posts.Cols + p.StampCol - 1] |]
         else
-            let mutable sum = zeroVec3
-            for v in vecs do
-                sum <- addVec3 sum v
-            let centroid = multiplyVec3 sum (nVec3 (1. / n))
-            let mutable covar = defaultCovariance
-            for v in vecs do
-                let r = subtractVec3 v centroid
-                covar <- addCovariance covar r
-            covar <- averageCovariance covar n
-            let p: Plane =
-                { Centroid = centroid
-                  Normal = normalizeVec3 (weightedDir covar) }
-            p
+            site, [||]
 
-    ///<returns>Best fit plane for 3D point cloud position array</returns>
-    let getPlane (data: Position []) =
-        getPlaneVec (data |> Array.map (fun x -> posToVec3 x))
+    /// Every chiplet the stamp can pick from a source cluster, with the index that picks it
+    let clusterChiplets (r: Recipe) (regionRow: int) (regionCol: int) (row: int) (col: int) =
+        let pitch = r.Source.ChipletPitch
+        let g = indexGrid r.Stamp.PostPitch pitch
 
-    let dataPlaneFit (p: Plane) =
-        let theta = thetaDegrees p
-        (theta.X, theta.Y)
+        let first =
+            pickPosition
+                r
+                { RegionRow = regionRow
+                  RegionCol = regionCol
+                  Row = row
+                  Col = col
+                  Index = 1 }
+
+        [| for post in postCenters r first do
+               for index in 1 .. g.Cols * g.Rows do
+                   let o = indexOffset g pitch index
+                   yield vec (post.X - o.X) (post.Y - o.Y), index |]
+
+    /// Clean sites that fit on the tape past the recipe's clean origin, and cleans per site
+    type TapeLayout = { Sites: Grid; Indices: int }
+
+    /// Lays clean sites out on the part of the tape zone past the recipe's clean origin,
+    /// or explains why none fit
+    let tapeLayout (r: Recipe) (tape: Tape) : Result<TapeLayout, string> =
+        let cell, chipletPitch = cleanCell r
+        // How far the clean origin is in from the tape origin; the sites run on from there
+        let inside = vec (tape.Origin.X - r.Clean.Origin.X) (tape.Origin.Y - r.Clean.Origin.Y)
+        let room = vec (tape.Size.X - inside.X) (tape.Size.Y - inside.Y)
+        let fit (space: float) (size: float) = int (Math.Floor(space / size + 1e-9))
+
+        let offTape axis (origin: float) (inside: float) (tapeOrigin: float) (size: float) =
+            if inside < -1e-9 || inside > size + 1e-9 then
+                Some(
+                    sprintf "The recipe's Clean%sOrigin %.3f is off the cleaning tape, which runs from %s %.3f to %.3f"
+                        axis origin axis (tapeOrigin - size) tapeOrigin
+                )
+            else
+                None
+
+        let layout () =
+            if cell.X <= 0.0 || cell.Y <= 0.0 then
+                Error "The recipe's clean site size is zero"
+            elif fit room.X cell.X < 1 then
+                Error "The stamp is longer than the cleaning tape zone past the recipe's CleanXOrigin"
+            elif fit room.Y cell.Y < 1 then
+                Error "The stamp is wider than the cleaning tape zone past the recipe's CleanYOrigin"
+            else
+                let g = indexGrid r.Stamp.PostPitch chipletPitch
+
+                Ok
+                    { Sites =
+                        { Cols = fit room.X cell.X
+                          Rows = fit room.Y cell.Y }
+                      Indices = g.Cols * g.Rows }
+
+        match offTape "X" r.Clean.Origin.X inside.X tape.Origin.X tape.Size.X,
+              offTape "Y" r.Clean.Origin.Y inside.Y tape.Origin.Y tape.Size.Y with
+        | Some e, _
+        | None, Some e -> Error e
+        | None, None -> layout ()
+
+    /// Cleans the tape holds before it has to be indexed
+    let tapeCapacity (layout: TapeLayout) =
+        max 1 (layout.Sites.Rows * layout.Sites.Cols * layout.Indices)
+
+    /// The clean site for the n-th auto clean (0-based): through the indices of a site,
+    /// then down the rows, then across the columns. Starts over when the tape is used up.
+    let autoCleanSite (layout: TapeLayout) (n: int) : CleanSite =
+        let perSite = max 1 layout.Indices
+        let rows = max 1 layout.Sites.Rows
+        let site = (n / perSite) % (max 1 (rows * layout.Sites.Cols))
+
+        { Row = site % rows + 1
+          Col = site / rows + 1
+          Index = n % perSite + 1 }
+
+    /// One print of the simulated cycle
+    type Step =
+        { Number: int
+          Transfer: Transfer
+          Pick: Vec
+          Print: Vec
+          Clean: (CleanSite * Vec) option
+          /// The tape is indexed to fresh tape before this step's clean
+          TapeIndexed: bool
+          Warnings: string list }
+
+    let private outside (what: string) (value: int) (limit: int) =
+        if value < 1 || value > limit then
+            Some(sprintf "%s %d is outside 1 to %d" what value limit)
+        else
+            None
+
+    let private outOfStage (tool: Tool option) (what: string) (p: Vec) =
+        match tool |> Option.bind (fun t -> t.StageRange) with
+        | Some range when p.X < 0.0 || p.Y < 0.0 || p.X > range.X || p.Y > range.Y ->
+            Some(sprintf "%s position %.3f, %.3f is outside the stage range" what p.X p.Y)
+        | _ -> None
+
+    /// A clean with any of the stamp's posts off the cleaning tape. Each post takes up its
+    /// pitch, so together they cover the stamp's footprint.
+    let private offTape (r: Recipe) (tool: Tool option) (site: CleanSite, p: Vec) =
+        match tool |> Option.bind (fun t -> t.Tape) with
+        | Some tape ->
+            let size = stampSize r
+            let half = vec (size.X / 2.0) (size.Y / 2.0)
+
+            if p.X - half.X < tape.Origin.X - tape.Size.X - 1e-9
+               || p.Y - half.Y < tape.Origin.Y - tape.Size.Y - 1e-9
+               || p.X + half.X > tape.Origin.X + 1e-9
+               || p.Y + half.Y > tape.Origin.Y + 1e-9 then
+                Some(sprintf "Clean %d,%d:%d puts stamp posts off the cleaning tape" site.Row site.Col site.Index)
+            else
+                None
+        | None -> None
+
+    /// Warnings for map coordinates that the recipe doesn't have
+    let transferWarnings (r: Recipe) (t: Transfer) =
+        let g = indexGrid r.Stamp.PostPitch r.Source.ChipletPitch
+
+        [ outside "Pick region row" t.Pick.RegionRow r.Source.Regions.Rows
+          outside "Pick region column" t.Pick.RegionCol r.Source.Regions.Cols
+          outside "Pick row" t.Pick.Row r.Source.Clusters.Rows
+          outside "Pick column" t.Pick.Col r.Source.Clusters.Cols
+          outside "Pick index" t.Pick.Index (g.Cols * g.Rows)
+          outside "Print region row" t.Place.RegionRow r.Target.Clusters.Rows
+          outside "Print region column" t.Place.RegionCol r.Target.Clusters.Cols
+          outside "Print row" t.Place.Row r.Target.Prints.Rows
+          outside "Print column" t.Place.Col r.Target.Prints.Cols
+          outside "Print stamp row" t.Place.StampRow r.Stamp.Posts.Rows
+          outside "Print stamp column" t.Place.StampCol r.Stamp.Posts.Cols ]
+        |> List.choose id
+
+    /// Every print of a map in run order, loops included. Returns the steps and any
+    /// warnings about the whole run.
+    let simulate (r: Recipe) (tool: Tool option) (map: TransferMap) : Step [] * string list =
+        let n = map.Transfers.Length
+
+        let transfers =
+            Array.init (n * max 1 map.LoopCount) (fun i -> map.Transfers.[i % n])
+
+        let needsAuto =
+            r.AutoClean
+            && transfers |> Array.exists (fun t -> t.Clean.IsNone)
+
+        let layout, runWarnings =
+            match needsAuto, tool with
+            | false, _ -> None, []
+            | true, None -> None, [ "Open the tool's config file to place auto cleans" ]
+            // The tool's problems already say when it has no tape
+            | true, Some { Tape = None } -> None, []
+            | true, Some { Tape = Some tape } ->
+                match tapeLayout r tape with
+                | Ok l -> Some l, []
+                | Error e -> None, [ e ]
+
+        let first = if r.Clean.StartWithClean then 1 else 0
+
+        // Warns when an earlier print in the same pass through the map used the same chiplet or
+        // print site. A loop runs the map again on a full source and an empty target, so a site
+        // is only used for the rest of its own loop.
+        let usedBefore (key: Transfer -> 'K) (describe: 'K -> string) (verb: string) =
+            let first =
+                map.Transfers
+                |> Array.mapi (fun j t -> key t, j)
+                |> Array.distinctBy fst
+                |> dict
+
+            fun i (t: Transfer) ->
+                let j = first.[key t]
+
+                if j < i % n then
+                    Some(sprintf "%s was already %s by print %d" (describe (key t)) verb (i - i % n + j + 1))
+                else
+                    None
+
+        let pickedBefore =
+            usedBefore (fun t -> t.Pick) (fun p ->
+                sprintf "Pick %d,%d,%d,%d:%d" p.RegionRow p.RegionCol p.Row p.Col p.Index) "picked"
+
+        let printedBefore =
+            usedBefore (fun t -> t.Place) (fun p ->
+                sprintf "Print %d,%d,%d,%d%s" p.RegionRow p.RegionCol p.Row p.Col
+                    (if p.StampRow = 1 && p.StampCol = 1 then "" else sprintf " post %d,%d" p.StampRow p.StampCol)) "printed"
+
+        let steps =
+            transfers
+            |> Array.mapi (fun i t ->
+                let site, indexed =
+                    match t.Clean, layout with
+                    | Some c, _ -> Some c, false
+                    | None, Some l ->
+                        let cleanNum = i / r.Clean.Frequency + first
+                        let newSite = i % r.Clean.Frequency = 0
+
+                        Some(autoCleanSite l cleanNum),
+                        newSite
+                        && cleanNum > 0
+                        && cleanNum % tapeCapacity l = 0
+                    | None, None -> None, false
+
+                let pick = pickPosition r t.Pick
+                let print = printPosition r t.Place
+                let clean = site |> Option.map (fun c -> c, cleanPosition r c)
+
+                { Number = i + 1
+                  Transfer = t
+                  Pick = pick
+                  Print = print
+                  Clean = clean
+                  TapeIndexed = indexed
+                  Warnings =
+                    transferWarnings r t
+                    @ ([ pickedBefore i t
+                         printedBefore i t
+                         outOfStage tool "Pick" pick
+                         outOfStage tool "Print" print
+                         clean |> Option.bind (snd >> outOfStage tool "Clean")
+                         clean |> Option.bind (offTape r tool) ]
+                       |> List.choose id) })
+
+        let toolProblems =
+            tool |> Option.map (fun t -> t.Problems) |> Option.defaultValue []
+
+        steps, toolProblems @ runWarnings

@@ -167,12 +167,6 @@
     <Compile Include="AdvancedTools\SelectTool.Designer.cs">
       <DependentUpon>SelectTool.cs</DependentUpon>
     </Compile>
-    <Compile Include="AdvancedTools\CalGenerator.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="AdvancedTools\CalGenerator.Designer.cs">
-      <DependentUpon>CalGenerator.cs</DependentUpon>
-    </Compile>
     <Compile Include="AdvancedTools\StampSEYR.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -192,6 +186,12 @@
     </Compile>
     <Compile Include="Apps\Camera\CameraViewer.Designer.cs">
       <DependentUpon>CameraViewer.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Apps\PrintSim\PrintSimulator.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Apps\PrintSim\PrintSimulator.Designer.cs">
+      <DependentUpon>PrintSimulator.cs</DependentUpon>
     </Compile>
     <Compile Include="AdvancedTools\MapFlip.cs">
       <SubType>Form</SubType>
@@ -252,17 +252,6 @@
     <Compile Include="Apps\SEYR\RegionBrowser.Designer.cs">
       <DependentUpon>RegionBrowser.cs</DependentUpon>
     </Compile>
-    <Compile Include="Apps\XYZplotter\Configuration.cs" />
-    <Compile Include="Apps\XYZplotter\GroupBounds.cs" />
-    <Compile Include="Apps\XYZplotter\PlotData.cs" />
-    <Compile Include="Apps\XYZplotter\PlotPoint.cs" />
-    <Compile Include="Apps\XYZplotter\Plotter.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Apps\XYZplotter\Plotter.Designer.cs">
-      <DependentUpon>Plotter.cs</DependentUpon>
-    </Compile>
-    <Compile Include="Apps\XYZplotter\Scan.cs" />
     <Compile Include="Utility\HourGlass.cs" />
     <Compile Include="MainMenu.cs">
       <SubType>Form</SubType>
@@ -325,8 +314,17 @@
     <EmbeddedResource Include="Apps\Camera\CameraViewer.resx">
       <DependentUpon>CameraViewer.cs</DependentUpon>
     </EmbeddedResource>
-    <EmbeddedResource Include="AdvancedTools\CalGenerator.resx">
-      <DependentUpon>CalGenerator.cs</DependentUpon>
+    <EmbeddedResource Include="Apps\PrintSim\PrintSimulator.resx">
+      <DependentUpon>PrintSimulator.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Apps\PrintSim\Demo\Demo.xrec">
+      <LogicalName>XferSuite.PrintSimDemo.Demo.xrec</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Apps\PrintSim\Demo\Demo.xmap">
+      <LogicalName>XferSuite.PrintSimDemo.Demo.xmap</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Apps\PrintSim\Demo\DemoConfig.xml">
+      <LogicalName>XferSuite.PrintSimDemo.DemoConfig.xml</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="AdvancedTools\MapFlip.resx">
       <DependentUpon>MapFlip.cs</DependentUpon>
@@ -354,9 +352,6 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Apps\SEYR\RegionBrowser.resx">
       <DependentUpon>RegionBrowser.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Apps\XYZplotter\Plotter.resx">
-      <DependentUpon>Plotter.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="MainMenu.resx">
       <DependentUpon>MainMenu.cs</DependentUpon>
