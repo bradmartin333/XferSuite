@@ -723,10 +723,11 @@ namespace XferSuite.Apps.PrintSim
         private RectangleBarItem Footprint(Sim.Vec p) => Centered(p, Sim.stampSize(_recipe));
 
         /// <summary>
-        /// The source cluster a pick takes chiplets from, outlined around its chiplets
+        /// The chiplets a pick takes, one under each post. Picks at the corner indices line up
+        /// with two sides of their cluster's outline.
         /// </summary>
         private RectangleBarItem PickFootprint(Sim.Pick p) =>
-            Footprint(Sim.clusterCenter(_recipe, p.RegionRow, p.RegionCol, p.Row, p.Col));
+            Centered(Sim.pickPosition(_recipe, p), Sim.pickedSize(_recipe));
 
         private RectangleBarItem CleanFootprint(Sim.Vec p) => Centered(p, Sim.stampSize(_recipe));
 

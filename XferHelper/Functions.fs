@@ -1219,6 +1219,16 @@ module PrintSim =
                    let o = indexOffset g pitch index
                    yield vec (post.X - o.X) (post.Y - o.Y), index |]
 
+    /// Width and height of the chiplets one pick takes, one under each post. They are
+    /// centered on the pick position.
+    let pickedSize (r: Recipe) =
+        let pitch = r.Stamp.PostPitch
+        let chiplet = r.Source.ChipletPitch
+
+        vec
+            (float (r.Stamp.Posts.Cols - 1) * pitch.X + chiplet.X)
+            (float (r.Stamp.Posts.Rows - 1) * pitch.Y + chiplet.Y)
+
     /// Center of a source cluster's chiplets. Later indices pick at lower stage positions, so
     /// it is past the index 1 pick position by half the chiplets each post steps over.
     let clusterCenter (r: Recipe) (regionRow: int) (regionCol: int) (row: int) (col: int) =

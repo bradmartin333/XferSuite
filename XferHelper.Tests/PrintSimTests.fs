@@ -295,6 +295,32 @@ let ``a source cluster is centered on its chiplets`` () =
     assertVec (vec 94.95 157.975) (clusterCenter recipe 2 1 3 2)
 
 [<Fact>]
+let ``only the corner indices pick along two sides of their cluster`` () =
+    // 3 by 3 chiplets under each post
+    let r =
+        recipeWith [ "SourceXChipletPitch", "0.2"
+                     "SourceYChipletPitch", "0.2"
+                     "StampYPostPitch", "0.6"
+                     "StampXPostPitch", "0.6" ]
+
+    let center = clusterCenter r 1 1 1 1
+    let cluster = stampSize r
+    let picked = pickedSize r
+    let close a b = abs (a - b) < 1e-9
+
+    let sides index =
+        let p = pickPosition r (pick 1 1 1 1 index)
+
+        [ close (p.X - picked.X / 2.0) (center.X - cluster.X / 2.0)
+          close (p.X + picked.X / 2.0) (center.X + cluster.X / 2.0)
+          close (p.Y - picked.Y / 2.0) (center.Y - cluster.Y / 2.0)
+          close (p.Y + picked.Y / 2.0) (center.Y + cluster.Y / 2.0) ]
+        |> List.filter id
+        |> List.length
+
+    Assert.Equal<int list>([ 2; 1; 2; 1; 0; 1; 2; 1; 2 ], [ for i in 1..9 -> sides i ])
+
+[<Fact>]
 let ``prints step by cluster, print and stamp post`` () =
     let p = { place 2 1 1 2 with StampRow = 2; StampCol = 3 }
     // Cluster pitch 30, print pitch 10, post pitch 0.2 x 0.1
