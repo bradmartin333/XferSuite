@@ -119,6 +119,22 @@ namespace XferSuite.Apps.PrintSim
             }
         }
 
+        private bool _ShowLabels = false;
+        [
+            Category("User Parameters"),
+            Description("Name the stage range, wafers and cleaning tape on the plot"),
+            DisplayName("Show Labels")
+        ]
+        public bool ShowLabels
+        {
+            get => _ShowLabels;
+            set
+            {
+                _ShowLabels = value;
+                MakePlot(false);
+            }
+        }
+
         private Color _SourceColor = Color.SeaGreen;
         [
             Category("User Parameters"),
@@ -568,7 +584,7 @@ namespace XferSuite.Apps.PrintSim
                 Stroke = OxyColors.Gray,
                 StrokeThickness = 1,
                 Layer = AnnotationLayer.BelowSeries,
-                Text = "Stage range",
+                Text = _ShowLabels ? "Stage range" : null,
                 TextHorizontalAlignment = OxyPlot.HorizontalAlignment.Left,
                 TextVerticalAlignment = VerticalAlignment.Top,
                 TextColor = OxyColors.Gray,
@@ -586,7 +602,7 @@ namespace XferSuite.Apps.PrintSim
                 Stroke = Oxy(_CleanColor),
                 StrokeThickness = 2,
                 Layer = AnnotationLayer.BelowSeries,
-                Text = "Cleaning tape",
+                Text = _ShowLabels ? "Cleaning tape" : null,
                 TextVerticalAlignment = VerticalAlignment.Bottom,
                 TextPosition = new DataPoint(_tool.TapeOrigin.X - _tool.TapeSize.X / 2, _tool.TapeOrigin.Y - _tool.TapeSize.Y),
                 TextColor = Oxy(_CleanColor),
@@ -606,6 +622,7 @@ namespace XferSuite.Apps.PrintSim
                 StrokeThickness = 2,
                 Layer = AnnotationLayer.BelowSeries,
             });
+            if (!_ShowLabels) return;
             _model.Annotations.Add(new TextAnnotation
             {
                 Text = name,
