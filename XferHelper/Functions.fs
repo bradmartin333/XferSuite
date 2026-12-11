@@ -721,14 +721,8 @@ module PrintSim =
     /// A count of columns (X) and rows (Y)
     type Grid = { Cols: int; Rows: int }
 
-    /// Rotates an offset counter-clockwise by an angle in degrees
-    let rotate (degrees: float) (v: Vec) =
-        let r = degrees * Math.PI / 180.0
-        vec (v.X * cos r - v.Y * sin r) (v.X * sin r + v.Y * cos r)
-
     type Source =
         { R1C1: Vec
-          Alpha: float
           Regions: Grid
           RegionPitch: Vec
           Clusters: Grid
@@ -737,7 +731,6 @@ module PrintSim =
 
     type Target =
         { R1C1: Vec
-          Alpha: float
           Clusters: Grid
           ClusterPitch: Vec
           Prints: Grid
@@ -874,7 +867,6 @@ module PrintSim =
 
         let sourceData: Source =
             { R1C1 = vecOf source "SourceR1C1XPosGlobal" "SourceR1C1YPosGlobal"
-              Alpha = numOr 0.0 source "SourceAlpha"
               Regions = gridOf source "SourceXRegions" "SourceYRegions"
               RegionPitch = vecOf source "SourceXRegionsPitch" "SourceYRegionsPitch"
               Clusters = gridOf source "SourceXClusters" "SourceYClusters"
@@ -889,7 +881,6 @@ module PrintSim =
           Source = sourceData
           Target =
             { R1C1 = vecOf target "TargetR1C1XPosGlobal" "TargetR1C1YPosGlobal"
-              Alpha = numOr 0.0 target "TargetAlpha"
               Clusters = gridOf target "TargetXClusters" "TargetYClusters"
               ClusterPitch = vecOf target "TargetXClusterPitch" "TargetYClusterPitch"
               Prints = gridOf target "TargetXPrints" "TargetYPrints"
@@ -1100,30 +1091,28 @@ module PrintSim =
         vec (float (i % g.Cols) * chipletPitch.X) (float (i / g.Cols) * chipletPitch.Y)
 
     /// The stage moves the opposite way to the features, so each offset from R1C1 is subtracted
-    let private toStage (r1c1: Vec) (alpha: float) (offset: Vec) =
-        let o = rotate alpha offset
-        vec (r1c1.X - o.X) (r1c1.Y - o.Y)
+    let private toStage (r1c1: Vec) (offset: Vec) = vec (r1c1.X - offset.X) (r1c1.Y - offset.Y)
 
     let private cellOffset (pitch: Vec) row col =
         vec (float (col - 1) * pitch.X) (float (row - 1) * pitch.Y)
 
     let private add (a: Vec) (b: Vec) = vec (a.X + b.X) (a.Y + b.Y)
 
-    /// Stage position of a pick
+    /// Stage position of a pick: the stamp's center when it picks
     let pickPosition (r: Recipe) (p: Pick) =
         let s = r.Source
 
         add (cellOffset s.RegionPitch p.RegionRow p.RegionCol) (cellOffset s.ClusterPitch p.Row p.Col)
         |> add (indexOffset (indexGrid r.Stamp.PostPitch s.ChipletPitch) s.ChipletPitch p.Index)
-        |> toStage s.R1C1 s.Alpha
+        |> toStage s.R1C1
 
-    /// Stage position of a print
+    /// Stage position of a print: the stamp's center when it prints
     let printPosition (r: Recipe) (p: Place) =
         let t = r.Target
 
         add (cellOffset t.ClusterPitch p.RegionRow p.RegionCol) (cellOffset t.PrintPitch p.Row p.Col)
         |> add (cellOffset r.Stamp.PostPitch p.StampRow p.StampCol)
-        |> toStage t.R1C1 t.Alpha
+        |> toStage t.R1C1
 
     /// Size of one clean site, and the pitch its index steps by
     let cleanCell (r: Recipe) =
@@ -1132,12 +1121,44 @@ module PrintSim =
         else
             stampSize r, r.Source.ChipletPitch
 
-    /// Stage position of a clean
+    /// Stage position of a clean: the middle of its site on the tape, which starts at the
+    /// recipe's clean origin
     let cleanPosition (r: Recipe) (c: CleanSite) =
         let cell, chipletPitch = cleanCell r
 
         add (cellOffset cell c.Row c.Col) (indexOffset (indexGrid r.Stamp.PostPitch chipletPitch) chipletPitch c.Index)
-        |> toStage r.Clean.Origin r.Source.Alpha
+        |> add (vec (cell.X / 2.0) (cell.Y / 2.0))
+        |> toStage r.Clean.Origin
+
+    /// Centers of the stamp's posts with the stage at a position. Later post columns and rows
+    /// are at lower stage positions, like the features they pick and print.
+    let postCenters (r: Recipe) (p: Vec) =
+        let size = stampSize r
+        let pitch = r.Stamp.PostPitch
+        let first = vec (p.X + size.X / 2.0 - pitch.X / 2.0) (p.Y + size.Y / 2.0 - pitch.Y / 2.0)
+
+        [| for row in 0 .. r.Stamp.Posts.Rows - 1 do
+               for col in 0 .. r.Stamp.Posts.Cols - 1 do
+                   yield vec (first.X - float col * pitch.X) (first.Y - float row * pitch.Y) |]
+
+    /// Every chiplet the stamp can pick from a source cluster, with the index that picks it
+    let clusterChiplets (r: Recipe) (regionRow: int) (regionCol: int) (row: int) (col: int) =
+        let pitch = r.Source.ChipletPitch
+        let g = indexGrid r.Stamp.PostPitch pitch
+
+        let first =
+            pickPosition
+                r
+                { RegionRow = regionRow
+                  RegionCol = regionCol
+                  Row = row
+                  Col = col
+                  Index = 1 }
+
+        [| for post in postCenters r first do
+               for index in 1 .. g.Cols * g.Rows do
+                   let o = indexOffset g pitch index
+                   yield vec (post.X - o.X) (post.Y - o.Y), index |]
 
     /// Clean sites that fit on the tape past the recipe's clean origin, and cleans per site
     type TapeLayout = { Sites: Grid; Indices: int }

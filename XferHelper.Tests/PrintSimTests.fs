@@ -221,10 +221,37 @@ let ``pick indices fill a post pitch along X then Y`` () =
     assertVec (vec 99.9 199.95) (pickPosition recipe (pick 1 1 1 1 4))
 
 [<Fact>]
-let ``alpha rotates the offset from R1C1 in degrees`` () =
+let ``the recipe's alpha doesn't turn the sites`` () =
     let r = recipeWith [ "SourceAlpha", "90" ]
-    // Column 2 is 5 mm along X; turned 90 degrees it is 5 mm along Y
-    assertVec (vec 100.0 195.0) (pickPosition r (pick 1 1 1 2 1))
+    assertVec (vec 95.0 200.0) (pickPosition r (pick 1 1 1 2 1))
+
+[<Fact>]
+let ``posts are centered on the stage position`` () =
+    // 10 x 5 posts of 0.2 x 0.1 make a 2 x 0.5 mm stamp
+    let posts = postCenters recipe (vec 100.0 200.0)
+    Assert.Equal(50, posts.Length)
+    assertVec (vec 100.9 200.2) posts.[0]
+    assertVec (vec 100.7 200.2) posts.[1]
+    assertVec (vec 100.9 200.1) posts.[10]
+    assertVec (vec 99.1 199.8) posts.[49]
+
+[<Fact>]
+let ``each chiplet of a cluster is under a post at the index that picks it`` () =
+    let chiplets = clusterChiplets recipe 1 1 1 1
+    // 50 posts with 4 chiplets each
+    Assert.Equal(200, chiplets.Length)
+    let first = postCenters recipe (pickPosition recipe (pick 1 1 1 1 1))
+
+    for index in 1..4 do
+        let picked = postCenters recipe (pickPosition recipe (pick 1 1 1 1 index))
+
+        let under =
+            chiplets
+            |> Array.filter (fun (_, i) -> i = index)
+            |> Array.map fst
+
+        Assert.Equal(first.Length, under.Length)
+        Array.iter2 assertVec picked under
 
 [<Fact>]
 let ``prints step by cluster, print and stamp post`` () =
@@ -235,10 +262,10 @@ let ``prints step by cluster, print and stamp post`` () =
 [<Fact>]
 let ``clean sites are a stamp apart unless the recipe uses custom clean`` () =
     let site: CleanSite = { Row = 2; Col = 2; Index = 1 }
-    // A 10 x 5 stamp of 0.2 x 0.1 posts is 2 x 0.5 mm
-    assertVec (vec 278.0 79.5) (cleanPosition recipe site)
+    // A 10 x 5 stamp of 0.2 x 0.1 posts is 2 x 0.5 mm, and the stamp is centered in its site
+    assertVec (vec (280.0 - 2.0 - 1.0) (80.0 - 0.5 - 0.25)) (cleanPosition recipe site)
     // Custom clean uses the 4 x 3 clean cluster pitch
-    assertVec (vec 276.0 77.0) (cleanPosition (recipeWith [ "CustomClean", "true" ]) site)
+    assertVec (vec (280.0 - 4.0 - 2.0) (80.0 - 3.0 - 1.5)) (cleanPosition (recipeWith [ "CustomClean", "true" ]) site)
 
 [<Fact>]
 let ``the tape layout fits whole stamps past the clean origin`` () =
