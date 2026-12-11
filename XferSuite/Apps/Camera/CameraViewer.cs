@@ -29,6 +29,7 @@ namespace XferSuite.Apps.Camera
         private Color Color = Color.LawnGreen;
         private RotateFlipTypeSubset RotateFlipType = RotateFlipTypeSubset.RotateNoneFlipNone;
         private int FramePending = 0; // 1 while a frame is queued for the UI thread
+        private Bitmap PendingFrame; // The queued frame, owned by whoever takes it first so it is disposed exactly once
 
         public CameraViewer()
         {
@@ -56,6 +57,14 @@ namespace XferSuite.Apps.Camera
             EndStream();
             CameraViewer_WindowChanged(this, e); // Catches maximize/restore, which don't raise ResizeEnd
             base.OnFormClosing(e);
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            // The stream has stopped, so a frame still queued for the UI thread will never be shown
+            System.Threading.Interlocked.Exchange(ref PendingFrame, null)?.Dispose();
+            FramePending = 0;
+            base.OnFormClosed(e);
         }
 
         private void StartStream(string moniker)
@@ -89,15 +98,20 @@ namespace XferSuite.Apps.Camera
             if (System.Threading.Interlocked.CompareExchange(ref FramePending, 1, 0) != 0) return;
 
             Bitmap bitmap = null;
+            bool queued = false;
             try
             {
                 bitmap = (Bitmap)eventArgs.Frame.Clone();
                 RotateImage(ref bitmap);
+                PendingFrame = bitmap;
+                queued = true;
                 BeginInvoke(new Action<Bitmap>(ShowFrame), bitmap);
             }
             catch (Exception ex)
             {
-                bitmap?.Dispose();
+                // Once queued, the bitmap belongs to whoever takes it from PendingFrame first
+                if (bitmap != null && (!queued || System.Threading.Interlocked.CompareExchange(ref PendingFrame, null, bitmap) == bitmap))
+                    bitmap.Dispose();
                 FramePending = 0;
                 System.Diagnostics.Debug.WriteLine(ex);
             }
@@ -108,6 +122,8 @@ namespace XferSuite.Apps.Camera
         {
             try
             {
+                // The form took and disposed this frame when it closed
+                if (System.Threading.Interlocked.CompareExchange(ref PendingFrame, null, bitmap) != bitmap) return;
                 if (IsDisposed)
                 {
                     bitmap.Dispose();
