@@ -25,6 +25,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The file version of `XferSuite.exe` now matches the app version.
 - Behind the scenes: unit tests, automatic version checks and releases in CI, a portable installer script, and code cleanup.
 
+### Removed
+
+- The 10Zone Cal Generator advanced tool.
+
 ### Fixed
 
 - The update check no longer fails when many computers share a network, no longer freezes the app at startup or while downloading, and reads versions like `v5.0.1` correctly.

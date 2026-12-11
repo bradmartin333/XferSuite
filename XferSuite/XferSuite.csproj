@@ -167,12 +167,6 @@
     <Compile Include="AdvancedTools\SelectTool.Designer.cs">
       <DependentUpon>SelectTool.cs</DependentUpon>
     </Compile>
-    <Compile Include="AdvancedTools\CalGenerator.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="AdvancedTools\CalGenerator.Designer.cs">
-      <DependentUpon>CalGenerator.cs</DependentUpon>
-    </Compile>
     <Compile Include="AdvancedTools\StampSEYR.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -335,9 +329,6 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Apps\PrintSim\PrintSim.resx">
       <DependentUpon>PrintSim.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="AdvancedTools\CalGenerator.resx">
-      <DependentUpon>CalGenerator.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="AdvancedTools\MapFlip.resx">
       <DependentUpon>MapFlip.cs</DependentUpon>
