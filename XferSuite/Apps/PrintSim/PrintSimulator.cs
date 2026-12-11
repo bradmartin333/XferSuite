@@ -714,7 +714,8 @@ namespace XferSuite.Apps.PrintSim
                 StrokeThickness = 1,
                 TrackerFormatString = "Recipe site\nX: {2:0.###} to {3:0.###}\nY: {4:0.###} to {5:0.###}",
             };
-            foreach (var pick in SourceClusters())
+            // Regions and clusters set up with the same pitch name the same locations
+            foreach (var pick in Sim.sourceClusters(_recipe))
                 sites.Items.Add(Footprint(Sim.clusterCenter(_recipe, pick.RegionRow, pick.RegionCol, pick.Row, pick.Col)));
             foreach (var site in TargetSites())
                 sites.Items.Add(Footprint(site));

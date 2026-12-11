@@ -1259,6 +1259,28 @@ module PrintSim =
 
         vec (first.X - float (g.Cols - 1) * pitch.X / 2.0) (first.Y - float (g.Rows - 1) * pitch.Y / 2.0)
 
+    /// The source clusters a recipe can pick from, each location once. A recipe can set up its
+    /// regions and clusters with the same pitch so either can name a location, which would
+    /// otherwise stack their outlines on top of each other.
+    let sourceClusters (r: Recipe) : Pick list =
+        let s = r.Source
+        let seen = Collections.Generic.HashSet<int64 * int64>()
+        let key (v: Vec) = int64 (Math.Round(v.X * 1e4)), int64 (Math.Round(v.Y * 1e4))
+
+        [ for rr in 1 .. s.Regions.Rows do
+              for rc in 1 .. s.Regions.Cols do
+                  for row in 1 .. s.Clusters.Rows do
+                      for col in 1 .. s.Clusters.Cols do
+                          let p =
+                              { RegionRow = rr
+                                RegionCol = rc
+                                Row = row
+                                Col = col
+                                Index = 1 }
+
+                          if seen.Add(key (pickPosition r p)) then
+                              yield p ]
+
     /// Clean sites that fit on the tape past the recipe's clean origin, and cleans per site
     type TapeLayout = { Sites: Grid; Indices: int }
 

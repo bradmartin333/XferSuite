@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Print Cycle Simulation outlines each source location once when a recipe's regions and clusters share a pitch, instead of stacking outlines on the same spots.
 - Print Cycle Simulation sizes the source and target wafers from the recipe's wafer sizes, so a 200 mm wafer is no longer drawn as 150 mm when the tool config doesn't give its size.
 
 ## [4.12] - 2026-12-11

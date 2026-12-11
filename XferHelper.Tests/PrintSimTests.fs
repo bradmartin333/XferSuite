@@ -628,3 +628,24 @@ let ``positions off the stage are flagged`` () =
     let r = recipeWith [ "TargetR1C1XPosGlobal", "600" ]
     let steps, _ = simulate r (Some tool) (mapOf [| transfer 1 None |] 1)
     Assert.Contains(steps.[0].Warnings, fun w -> w.StartsWith "Print position 600.000")
+
+[<Fact>]
+let ``regions and clusters with the same pitch list each source location once`` () =
+    let same =
+        recipeWith
+            [ "SourceXRegions", "2"; "SourceYRegions", "2"; "SourceXClusters", "1"; "SourceYClusters", "1"
+              "SourceXRegionsPitch", "19.05"; "SourceYRegionsPitch", "14.4"
+              "SourceXClusterPitch", "19.05"; "SourceYClusterPitch", "14.4" ]
+
+    Assert.Equal(4, (sourceClusters same).Length)
+
+    let both = recipeWith [ "SourceXClusters", "2"; "SourceYClusters", "2"; "SourceXClusterPitch", "19.05"; "SourceYClusterPitch", "14.4"
+                            "SourceXRegions", "2"; "SourceYRegions", "2"; "SourceXRegionsPitch", "19.05"; "SourceYRegionsPitch", "14.4" ]
+
+    // Offsets of 0, 1 and 2 pitches along each axis
+    Assert.Equal(9, (sourceClusters both).Length)
+
+[<Fact>]
+let ``source clusters at different pitches are all listed`` () =
+    let r = recipeWith [ "SourceXRegions", "2"; "SourceYRegions", "2"; "SourceXClusters", "3"; "SourceYClusters", "2" ]
+    Assert.Equal(2 * 2 * 3 * 2, (sourceClusters r).Length)
