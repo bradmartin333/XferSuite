@@ -114,6 +114,22 @@ namespace XferSuite.Apps.InlinePositions
             }
         }
 
+        private bool _ColorByEntropy = false;
+        [
+            Category("User Parameters"),
+            Description("Color each print in the Quality plot by the entropy of its values for the plot type, from 0 (values all alike) to 1 (spread evenly)"),
+            DisplayName("Print Color By Entropy")
+        ]
+        public bool ColorByEntropy
+        {
+            get => _ColorByEntropy;
+            set
+            {
+                _ColorByEntropy = value;
+                MakePrintPlot();
+            }
+        }
+
         private const string Vectors = "Vectors";
         private const string Angle = "Angle";
 
@@ -231,8 +247,6 @@ namespace XferSuite.Apps.InlinePositions
             PrintList.ClearSelected();
         }
 
-        private void ChkEntropy_CheckedChanged(object sender, EventArgs e) => MakePrintPlot();
-
         private void MakePrintPlot()
         {
             string type = PlotType;
@@ -283,7 +297,7 @@ namespace XferSuite.Apps.InlinePositions
             Metro.Position[][] printData = _Prints.Select(p => Metro.printFrom(sourceByPrint, p)).ToArray();
 
             // Every print's entropy, not just the shown ones', so a value doesn't change with the selection
-            _Entropy = chkEntropy.Checked ? PrintEntropy(type, printData, xErrorMedian, yErrorMedian) : null;
+            _Entropy = ColorByEntropy ? PrintEntropy(type, printData, xErrorMedian, yErrorMedian) : null;
 
             List<int> shown = ShownPrints();
 
