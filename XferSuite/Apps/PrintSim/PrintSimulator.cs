@@ -263,6 +263,22 @@ namespace XferSuite.Apps.PrintSim
         /// Prints done so far, from 0 to every step
         /// </summary>
         private int _done;
+
+        /// <summary>
+        /// How many prints the footprint series and the sets below hold, or -1 when they are stale.
+        /// Stepping forward by one print adds only that print.
+        /// </summary>
+        private int _drawn = -1;
+        private readonly HashSet<Sim.Pick> _drawnPicks = new HashSet<Sim.Pick>();
+        private readonly HashSet<Sim.Vec> _drawnPrints = new HashSet<Sim.Vec>();
+        private readonly HashSet<Sim.Vec> _drawnCleans = new HashSet<Sim.Vec>();
+        private readonly HashSet<Sim.Place> _drawnPlaces = new HashSet<Sim.Place>();
+
+        /// <summary>
+        /// The source clusters near the view, kept until the view or recipe changes
+        /// </summary>
+        private List<Sim.Pick> _viewClusters;
+        private Tuple<object, double, double, double, double> _viewClustersKey;
         private bool _selecting;
         private bool _chipletsHidden;
 
@@ -499,6 +515,7 @@ namespace XferSuite.Apps.PrintSim
             }
             _warningSteps = Enumerable.Range(0, _steps.Length).Where(i => !_steps[i].Warnings.IsEmpty).ToArray();
             _done = 0;
+            _drawn = -1;
             listView.SelectedIndices.Clear();
             trackBar.Maximum = _steps.Length;
             trackBar.Value = 0;
@@ -814,33 +831,22 @@ namespace XferSuite.Apps.PrintSim
         /// </summary>
         private void UpdateProgress()
         {
-            _pickSeries.Items.Clear();
-            _printSeries.Items.Clear();
-            _cleanSeries.Items.Clear();
             _currentSeries.Items.Clear();
-            _warningSeries.Items.Clear();
             _pathSeries.Points.Clear();
 
-            if (_recipe != null)
+            if (_recipe == null)
             {
-                int lastIndex = 0;
-                for (int i = 0; i < _done; i++)
-                    if (_steps[i].TapeIndexed) lastIndex = i;
-
-                // Loops go back over the same sites, so each footprint is drawn once
-                // Each index picked adds to its cluster's fill
-                var picks = new HashSet<Sim.Pick>();
-                var prints = new HashSet<Sim.Vec>();
-                var cleans = new HashSet<Sim.Vec>();
-                for (int i = 0; i < _done; i++)
-                {
-                    var step = _steps[i];
-                    if (picks.Add(step.Transfer.Pick)) _pickSeries.Items.Add(PickFootprint(step.Transfer.Pick));
-                    if (prints.Add(step.Print)) _printSeries.Items.Add(Footprint(step.Print));
-                    if (i >= lastIndex && step.Clean != null && cleans.Add(step.Clean.Value.Item2))
-                        _cleanSeries.Items.Add(CleanFootprint(step.Clean.Value.Item2));
-                    if (!step.Warnings.IsEmpty) AddWarnings(step);
-                }
+                ClearDrawn();
+                _drawn = -1;
+            }
+            else
+            {
+                // A new tape index starts the cleans over, so it redraws too
+                if (_done > 0 && _done == _drawn + 1 && !_steps[_done - 1].TapeIndexed)
+                    DrawStep(_steps[_done - 1], true);
+                else
+                    RedrawSteps();
+                _drawn = _done;
 
                 if (_done > 0)
                 {
@@ -863,6 +869,45 @@ namespace XferSuite.Apps.PrintSim
                 : string.Format("{0} / {1} prints", _done, _steps.Length);
             UpdateWarningText();
             UpdateChiplets();
+        }
+
+        private void ClearDrawn()
+        {
+            _pickSeries.Items.Clear();
+            _printSeries.Items.Clear();
+            _cleanSeries.Items.Clear();
+            _warningSeries.Items.Clear();
+            _drawnPicks.Clear();
+            _drawnPrints.Clear();
+            _drawnCleans.Clear();
+            _drawnPlaces.Clear();
+        }
+
+        /// <summary>
+        /// Draws every print done so far from the start
+        /// </summary>
+        private void RedrawSteps()
+        {
+            ClearDrawn();
+            int lastIndex = 0;
+            for (int i = 0; i < _done; i++)
+                if (_steps[i].TapeIndexed) lastIndex = i;
+            for (int i = 0; i < _done; i++)
+                DrawStep(_steps[i], i >= lastIndex);
+        }
+
+        /// <summary>
+        /// Adds a print's footprints. Loops go back over the same sites, so each footprint is drawn once.
+        /// Each index picked adds to its cluster's fill.
+        /// </summary>
+        private void DrawStep(Sim.Step step, bool sinceLastIndex)
+        {
+            if (_drawnPicks.Add(step.Transfer.Pick)) _pickSeries.Items.Add(PickFootprint(step.Transfer.Pick));
+            if (_drawnPrints.Add(step.Print)) _printSeries.Items.Add(Footprint(step.Print));
+            if (sinceLastIndex && step.Clean != null && _drawnCleans.Add(step.Clean.Value.Item2))
+                _cleanSeries.Items.Add(CleanFootprint(step.Clean.Value.Item2));
+            _drawnPlaces.Add(step.Transfer.Place);
+            if (!step.Warnings.IsEmpty) AddWarnings(step);
         }
 
         /// <summary>
@@ -926,11 +971,21 @@ namespace XferSuite.Apps.PrintSim
             bool InView(Sim.Vec p, double margin) => p.X + margin >= x0 && p.X - margin <= x1 && p.Y + margin >= y0 && p.Y - margin <= y1;
             double reach = Math.Max(stamp.X, stamp.Y) / 2 + Math.Max(pitch.X, pitch.Y);
 
-            var clusters = SourceClusters().Where(p => InView(Sim.pickPosition(_recipe, p), reach)).ToList();
+            // Stepping doesn't move the view, so the clusters near it are only found again when it changes
+            var key = _viewClustersKey;
+            if (_viewClusters == null || !ReferenceEquals(key.Item1, _recipe)
+                || key.Item2 != x0 || key.Item3 != x1 || key.Item4 != y0 || key.Item5 != y1)
+            {
+                _viewClusters = SourceClusters().Where(p => InView(Sim.pickPosition(_recipe, p), reach)).ToList();
+                _viewClustersKey = Tuple.Create((object)_recipe, x0, x1, y0, y1);
+            }
+            var clusters = _viewClusters;
+            // The sites only add to the clusters' chiplets, so too many here means too many overall
+            if ((long)clusters.Count * posts * g.Cols * g.Rows > MaxChiplets) return false;
+
             // Each print site in view that has been printed, even one the recipe doesn't have.
             // A repair print's site is where it would print with its first post.
-            var donePlaces = new HashSet<Sim.Place>(_steps.Take(_done)
-                .Select(s => s.Transfer.Place)
+            var donePlaces = new HashSet<Sim.Place>(_drawnPlaces
                 .Where(p => InView(Sim.printPosition(_recipe, new Sim.Place(p.RegionRow, p.RegionCol, p.Row, p.Col, 1, 1)), reach)));
             var sites = new HashSet<Sim.Vec>(TargetSites().Where(p => InView(p, reach)));
             var printed = new HashSet<Sim.Vec>();
@@ -942,7 +997,7 @@ namespace XferSuite.Apps.PrintSim
             }
             if ((long)clusters.Count * posts * g.Cols * g.Rows + (long)sites.Count * posts > MaxChiplets) return false;
 
-            var picked = new HashSet<Sim.Pick>(_steps.Take(_done).Select(s => s.Transfer.Pick));
+            var picked = _drawnPicks;
             var size = new Sim.Vec(_recipe.Source.ChipletPitch.X * 0.8, _recipe.Source.ChipletPitch.Y * 0.8);
             foreach (var cluster in clusters)
                 foreach (var chiplet in Sim.clusterChiplets(_recipe, cluster.RegionRow, cluster.RegionCol, cluster.Row, cluster.Col))
