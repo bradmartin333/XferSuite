@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [4.12] - 2026-12-11
+
 ### Added
 
 - Print Cycle Simulation replaces the XYZ Plotter on the main menu.

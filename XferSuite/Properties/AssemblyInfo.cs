@@ -34,5 +34,5 @@ using System.Runtime.InteropServices;
 // AssemblyVersion stays at 1.0.0.0: user settings are stored in a folder named after it, so
 // changing it would reset everyone's saved settings. scripts/Set-Version.ps1 sets the other two.
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("4.11.0.0")]
-[assembly: AssemblyInformationalVersion("4.11")]
+[assembly: AssemblyFileVersion("4.12.0.0")]
+[assembly: AssemblyInformationalVersion("4.12")]
