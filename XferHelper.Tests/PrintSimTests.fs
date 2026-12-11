@@ -90,13 +90,15 @@ let recipe = recipeWith []
 
 let tool: Tool =
     { Name = "Test tool"
-      SourceWafer = vec 140.0 300.0
-      TargetWafer = vec 360.0 300.0
+      SourceWafer = Some(vec 140.0 300.0)
+      TargetWafer = Some(vec 360.0 300.0)
       SourceDiameter = 150.0
       TargetDiameter = 150.0
-      StageRange = vec 500.0 500.0
-      TapeOrigin = vec 280.0 80.0
-      TapeSize = vec 6.0 1.0 }
+      StageRange = Some(vec 500.0 500.0)
+      Tape = Some { Origin = vec 280.0 80.0; Size = vec 6.0 1.0 }
+      Problems = [] }
+
+let tape = tool.Tape.Value
 
 let pick rr rc r c i : Pick =
     { RegionRow = rr
@@ -181,9 +183,36 @@ let ``reads the tool layout from the config file`` () =
 
     let t = parseTool doc
     Assert.Equal("P1", t.Name)
-    assertVec (vec 3.0 4.0) t.TargetWafer
-    assertVec (vec 500.0 450.0) t.StageRange
-    assertVec (vec 70.0 60.0) t.TapeSize
+    assertVec (vec 3.0 4.0) t.TargetWafer.Value
+    assertVec (vec 500.0 450.0) t.StageRange.Value
+    assertVec (vec 70.0 60.0) t.Tape.Value.Size
+    Assert.Empty t.Problems
+
+[<Fact>]
+let ``a config missing parts still opens and says what's missing`` () =
+    let t =
+        parseTool (
+            XDocument.Parse
+                "<config><SourceWaferOriginX>1</SourceWaferOriginX><SourceWaferOriginY>2</SourceWaferOriginY>\
+                 <MaxStageRangeX>500</MaxStageRangeX><MaxStageRangeY>lots</MaxStageRangeY>\
+                 <CleanTapeOriginX>300</CleanTapeOriginX><CleanTapeOriginY>85</CleanTapeOriginY>\
+                 <CleanTapeZoneLength>70</CleanTapeZoneLength></config>"
+        )
+
+    assertVec (vec 1.0 2.0) t.SourceWafer.Value
+    Assert.Equal(None, t.TargetWafer)
+    Assert.Equal(None, t.StageRange)
+    Assert.Equal(None, t.Tape)
+
+    Assert.Equal<string list>(
+        [ "The tool config has no TargetWaferOriginX and no TargetWaferOriginY, so the target wafer isn't drawn"
+          "The tool config has MaxStageRangeY \"lots\", which isn't a number, so positions aren't checked against the stage range"
+          "The tool config has no CleanTapeZoneWidth, so auto cleans can't be placed and cleans aren't checked against the tape" ],
+        t.Problems
+    )
+
+    let _, warnings = simulate recipe (Some t) (mapOf [| transfer 1 None |] 1)
+    Assert.Equal<string list>(t.Problems, warnings)
 
 [<Fact>]
 let ``a config without wafer sizes uses the chuck leveling wafer`` () =
@@ -270,7 +299,7 @@ let ``clean sites are a stamp apart unless the recipe uses custom clean`` () =
 [<Fact>]
 let ``the tape layout fits whole stamps past the clean origin`` () =
     // A 6 x 1 mm zone holds 3 x 2 stamps of 2 x 0.5 mm, with 4 chiplets under each post
-    match tapeLayout recipe tool with
+    match tapeLayout recipe tape with
     | Ok l ->
         Assert.Equal({ Cols = 3; Rows = 2 }, l.Sites)
         Assert.Equal(4, l.Indices)
@@ -279,9 +308,57 @@ let ``the tape layout fits whole stamps past the clean origin`` () =
 
 [<Fact>]
 let ``a clean origin that leaves no room for the stamp is explained`` () =
-    match tapeLayout (recipeWith [ "CleanYOrigin", "79.4" ]) tool with
+    match tapeLayout (recipeWith [ "CleanYOrigin", "79.4" ]) tape with
     | Ok _ -> failwith "Expected no room"
     | Error e -> Assert.Contains("CleanYOrigin", e)
+
+[<Fact>]
+let ``a clean origin past the tape origin is off the tape`` () =
+    match tapeLayout (recipeWith [ "CleanXOrigin", "281" ]) tape with
+    | Ok _ -> failwith "Expected the origin to be off the tape"
+    | Error e ->
+        Assert.Equal("The recipe's CleanXOrigin 281.000 is off the cleaning tape, which runs from X 274.000 to 280.000", e)
+
+[<Fact>]
+let ``cleans with stamp posts off the tape are flagged`` () =
+    // The index offset moves the last index of the last site past the tape's far edge
+    let clean (row, col, index) = Some { Row = row; Col = col; Index = index }
+
+    let last =
+        { transfer 2 (clean (2, 3, 4)) with
+            Pick = pick 1 1 1 1 2
+            Place = place 1 1 1 2 }
+
+    let steps, _ = simulate recipe (Some tool) (mapOf [| transfer 1 (clean (1, 1, 1)); last |] 1)
+
+    Assert.Equal<string list>([], steps.[0].Warnings)
+    Assert.Equal<string list>([ "Clean 2,3:4 puts stamp posts off the cleaning tape" ], steps.[1].Warnings)
+
+[<Fact>]
+let ``a stamp post the stamp doesn't have is flagged`` () =
+    let t = { transfer 1 None with Place = { place 1 1 1 1 with StampRow = 6; StampCol = 11 } }
+    let steps, _ = simulate recipe None (mapOf [| t |] 1)
+
+    Assert.Equal<string list>(
+        [ "Print stamp row 6 is outside 1 to 5"; "Print stamp column 11 is outside 1 to 10" ],
+        steps.[0].Warnings
+    )
+
+[<Fact>]
+let ``a repair print fills only the site's device at its stamp post`` () =
+    let site, all = printedDevices recipe (place 1 1 1 1)
+    assertVec (printPosition recipe (place 1 1 1 1)) site
+    Assert.Equal(50, all.Length)
+
+    let repair = { place 1 1 1 1 with StampRow = 2; StampCol = 3 }
+    let repairSite, devices = printedDevices recipe repair
+    assertVec site repairSite
+    // The device is the site's post 2,3, under the first post of the moved stamp
+    assertVec all.[1 * 10 + 2] (Array.exactlyOne devices)
+    assertVec (postCenters recipe (printPosition recipe repair)).[0] devices.[0]
+
+    let _, none = printedDevices recipe { repair with StampRow = 6 }
+    Assert.Empty none
 
 [<Fact>]
 let ``auto cleans use each index, then each row, then each column, then start over`` () =

@@ -555,11 +555,11 @@ namespace XferSuite.Apps.PrintSim
 
         private void ResetView()
         {
-            if (_tool != null)
+            if (_tool?.StageRange != null)
             {
                 const double margin = 5;
-                _xAxis.Zoom(-margin, _tool.StageRange.X + margin);
-                _yAxis.Zoom(-margin, _tool.StageRange.Y + margin);
+                _xAxis.Zoom(-margin, _tool.StageRange.Value.X + margin);
+                _yAxis.Zoom(-margin, _tool.StageRange.Value.Y + margin);
             }
             else _model.ResetAllAxes();
         }
@@ -575,41 +575,54 @@ namespace XferSuite.Apps.PrintSim
             return (byte)Math.Max(70, Math.Min(200, 255 / Math.Max(1, g.Cols * g.Rows)));
         }
 
+        /// <summary>
+        /// Draws the parts of the tool its config has
+        /// </summary>
         private void AddTool()
         {
-            _model.Annotations.Add(new RectangleAnnotation
+            if (_tool.StageRange != null)
             {
-                MinimumX = 0,
-                MaximumX = _tool.StageRange.X,
-                MinimumY = 0,
-                MaximumY = _tool.StageRange.Y,
-                Fill = OxyColors.Transparent,
-                Stroke = OxyColors.Gray,
-                StrokeThickness = 1,
-                Layer = AnnotationLayer.BelowSeries,
-                Text = _ShowLabels ? "Stage range" : null,
-                TextHorizontalAlignment = OxyPlot.HorizontalAlignment.Left,
-                TextVerticalAlignment = VerticalAlignment.Top,
-                TextColor = OxyColors.Gray,
-                TextPosition = new DataPoint(_tool.StageRange.X, _tool.StageRange.Y),
-            });
-            AddWafer(_tool.SourceWafer, _tool.SourceDiameter, Oxy(_SourceColor), "Source");
-            AddWafer(_tool.TargetWafer, _tool.TargetDiameter, Oxy(_TargetColor), "Target");
-            _model.Annotations.Add(new RectangleAnnotation
+                var range = _tool.StageRange.Value;
+                _model.Annotations.Add(new RectangleAnnotation
+                {
+                    MinimumX = 0,
+                    MaximumX = range.X,
+                    MinimumY = 0,
+                    MaximumY = range.Y,
+                    Fill = OxyColors.Transparent,
+                    Stroke = OxyColors.Gray,
+                    StrokeThickness = 1,
+                    Layer = AnnotationLayer.BelowSeries,
+                    Text = _ShowLabels ? "Stage range" : null,
+                    TextHorizontalAlignment = OxyPlot.HorizontalAlignment.Left,
+                    TextVerticalAlignment = VerticalAlignment.Top,
+                    TextColor = OxyColors.Gray,
+                    TextPosition = new DataPoint(range.X, range.Y),
+                });
+            }
+            if (_tool.SourceWafer != null)
+                AddWafer(_tool.SourceWafer.Value, _tool.SourceDiameter, Oxy(_SourceColor), "Source");
+            if (_tool.TargetWafer != null)
+                AddWafer(_tool.TargetWafer.Value, _tool.TargetDiameter, Oxy(_TargetColor), "Target");
+            if (_tool.Tape != null)
             {
-                MinimumX = _tool.TapeOrigin.X - _tool.TapeSize.X,
-                MaximumX = _tool.TapeOrigin.X,
-                MinimumY = _tool.TapeOrigin.Y - _tool.TapeSize.Y,
-                MaximumY = _tool.TapeOrigin.Y,
-                Fill = Oxy(_CleanColor, 25),
-                Stroke = Oxy(_CleanColor),
-                StrokeThickness = 2,
-                Layer = AnnotationLayer.BelowSeries,
-                Text = _ShowLabels ? "Cleaning tape" : null,
-                TextVerticalAlignment = VerticalAlignment.Bottom,
-                TextPosition = new DataPoint(_tool.TapeOrigin.X - _tool.TapeSize.X / 2, _tool.TapeOrigin.Y - _tool.TapeSize.Y),
-                TextColor = Oxy(_CleanColor),
-            });
+                var tape = _tool.Tape.Value;
+                _model.Annotations.Add(new RectangleAnnotation
+                {
+                    MinimumX = tape.Origin.X - tape.Size.X,
+                    MaximumX = tape.Origin.X,
+                    MinimumY = tape.Origin.Y - tape.Size.Y,
+                    MaximumY = tape.Origin.Y,
+                    Fill = Oxy(_CleanColor, 25),
+                    Stroke = Oxy(_CleanColor),
+                    StrokeThickness = 2,
+                    Layer = AnnotationLayer.BelowSeries,
+                    Text = _ShowLabels ? "Cleaning tape" : null,
+                    TextVerticalAlignment = VerticalAlignment.Bottom,
+                    TextPosition = new DataPoint(tape.Origin.X - tape.Size.X / 2, tape.Origin.Y - tape.Size.Y),
+                    TextColor = Oxy(_CleanColor),
+                });
+            }
         }
 
         private void AddWafer(Sim.Vec center, double diameter, OxyColor color, string name)
@@ -813,8 +826,19 @@ namespace XferSuite.Apps.PrintSim
             double reach = Math.Max(stamp.X, stamp.Y) / 2 + Math.Max(pitch.X, pitch.Y);
 
             var clusters = SourceClusters().Where(p => InView(Sim.pickPosition(_recipe, p), reach)).ToList();
-            var donePrints = new HashSet<Sim.Vec>(_steps.Take(_done).Select(s => s.Print));
-            var sites = new HashSet<Sim.Vec>(TargetSites().Concat(donePrints).Where(p => InView(p, reach)));
+            // Each print site in view that has been printed, even one the recipe doesn't have.
+            // A repair print's site is where it would print with its first post.
+            var donePlaces = new HashSet<Sim.Place>(_steps.Take(_done)
+                .Select(s => s.Transfer.Place)
+                .Where(p => InView(Sim.printPosition(_recipe, new Sim.Place(p.RegionRow, p.RegionCol, p.Row, p.Col, 1, 1)), reach)));
+            var sites = new HashSet<Sim.Vec>(TargetSites().Where(p => InView(p, reach)));
+            var printed = new HashSet<Sim.Vec>();
+            foreach (var place in donePlaces)
+            {
+                var devices = Sim.printedDevices(_recipe, place);
+                sites.Add(devices.Item1);
+                printed.UnionWith(devices.Item2);
+            }
             if ((long)clusters.Count * posts * g.Cols * g.Rows + (long)sites.Count * posts > MaxChiplets) return false;
 
             var picked = new HashSet<Sim.Pick>(_steps.Take(_done).Select(s => s.Transfer.Pick));
@@ -827,11 +851,9 @@ namespace XferSuite.Apps.PrintSim
                     (picked.Contains(pick) ? _pickedChipletSeries : _chipletSeries).Items.Add(Centered(chiplet.Item1, size));
                 }
             foreach (var site in sites)
-            {
-                var series = donePrints.Contains(site) ? _deviceSeries : _emptyDeviceSeries;
                 foreach (var post in Sim.postCenters(_recipe, site))
-                    if (InView(post, 0)) series.Items.Add(Centered(post, size));
-            }
+                    if (InView(post, 0))
+                        (printed.Contains(post) ? _deviceSeries : _emptyDeviceSeries).Items.Add(Centered(post, size));
             return true;
         }
 

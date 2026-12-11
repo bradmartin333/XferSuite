@@ -10,6 +10,6 @@
   <TargetWaferSize>200</TargetWaferSize>
   <CleanTapeOriginX>300</CleanTapeOriginX>
   <CleanTapeOriginY>85</CleanTapeOriginY>
-  <CleanTapeZoneLength>36</CleanTapeZoneLength>
+  <CleanTapeZoneLength>37</CleanTapeZoneLength>
   <CleanTapeZoneWidth>15</CleanTapeZoneWidth>
 </config>

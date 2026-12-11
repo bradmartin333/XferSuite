@@ -758,17 +758,24 @@ module PrintSim =
           Stamp: Stamp
           Clean: Clean }
 
-    /// The parts of XferPrintConfig.xml the simulation draws
+    /// The cleaning tape zone
+    type Tape =
+        { /// Corner with the largest X and Y
+          Origin: Vec
+          /// Length along X and width along Y
+          Size: Vec }
+
+    /// The parts of XferPrintConfig.xml the simulation draws. A part the config doesn't have,
+    /// or can't be read, is None and explained in Problems.
     type Tool =
         { Name: string
-          SourceWafer: Vec
-          TargetWafer: Vec
+          SourceWafer: Vec option
+          TargetWafer: Vec option
           SourceDiameter: float
           TargetDiameter: float
-          StageRange: Vec
-          /// Corner of the cleaning tape zone with the largest X and Y
-          TapeOrigin: Vec
-          TapeSize: Vec }
+          StageRange: Vec option
+          Tape: Tape option
+          Problems: string list }
 
     type Pick =
         { RegionRow: int
@@ -782,7 +789,8 @@ module PrintSim =
           RegionCol: int
           Row: int
           Col: int
-          /// Stamp post that prints, for repair maps; 1, 1 otherwise
+          /// For repair maps, the device in the print site to print, counted in stamp posts;
+          /// 1, 1 otherwise
           StampRow: int
           StampCol: int }
 
@@ -904,14 +912,49 @@ module PrintSim =
         // Some configs don't give each wafer's size, only the chuck leveling wafer's
         let waferSize = numOr 150.0 c "ChuckLevelWaferDiameter"
 
+        let read name =
+            match optionalElement c name with
+            | None -> Error(sprintf "no %s" name)
+            | Some v ->
+                try
+                    Ok(parseFloat name v)
+                with _ ->
+                    Error(sprintf "%s \"%s\", which isn't a number" name (v.Trim()))
+
+        let errors results =
+            results
+            |> List.choose (function
+                | Error e -> Some e
+                | Ok _ -> None)
+            |> String.concat " and "
+
+        let pair xName yName =
+            match read xName, read yName with
+            | Ok x, Ok y -> Ok(vec x y)
+            | x, y -> Error(errors [ x; y ])
+
+        let problems = ResizeArray<string>()
+
+        let part consequence result =
+            match result with
+            | Ok v -> Some v
+            | Error e ->
+                problems.Add(sprintf "The tool config has %s, so %s" e consequence)
+                None
+
+        let tape =
+            match pair "CleanTapeOriginX" "CleanTapeOriginY", pair "CleanTapeZoneLength" "CleanTapeZoneWidth" with
+            | Ok origin, Ok size -> Ok { Origin = origin; Size = size }
+            | origin, size -> Error(errors [ origin; size ])
+
         { Name = optionalElement c "Printer" |> Option.defaultValue ""
-          SourceWafer = vecOf c "SourceWaferOriginX" "SourceWaferOriginY"
-          TargetWafer = vecOf c "TargetWaferOriginX" "TargetWaferOriginY"
+          SourceWafer = pair "SourceWaferOriginX" "SourceWaferOriginY" |> part "the source wafer isn't drawn"
+          TargetWafer = pair "TargetWaferOriginX" "TargetWaferOriginY" |> part "the target wafer isn't drawn"
           SourceDiameter = numOr waferSize c "SourceWaferSize"
           TargetDiameter = numOr waferSize c "TargetWaferSize"
-          StageRange = vecOf c "MaxStageRangeX" "MaxStageRangeY"
-          TapeOrigin = vecOf c "CleanTapeOriginX" "CleanTapeOriginY"
-          TapeSize = vecOf c "CleanTapeZoneLength" "CleanTapeZoneWidth" }
+          StageRange = pair "MaxStageRangeX" "MaxStageRangeY" |> part "positions aren't checked against the stage range"
+          Tape = tape |> part "auto cleans can't be placed and cleans aren't checked against the tape"
+          Problems = List.ofSeq problems }
 
     let loadTool (path: string) = parseTool (XDocument.Load path)
 
@@ -1141,6 +1184,22 @@ module PrintSim =
                for col in 0 .. r.Stamp.Posts.Cols - 1 do
                    yield vec (first.X - float col * pitch.X) (first.Y - float row * pitch.Y) |]
 
+    /// Where a print puts devices: its print site's stage position and the centers of the
+    /// devices it fills. A normal print fills a device under every post. A repair print moves
+    /// the stamp by whole post pitches, so that its first post lands on the site's device at the
+    /// map's stamp row and column, and fills only that device.
+    let printedDevices (r: Recipe) (p: Place) =
+        let site = printPosition r { p with StampRow = 1; StampCol = 1 }
+        let devices = postCenters r site
+
+        if p.StampRow = 1 && p.StampCol = 1 then
+            site, devices
+        elif p.StampRow >= 1 && p.StampRow <= r.Stamp.Posts.Rows
+             && p.StampCol >= 1 && p.StampCol <= r.Stamp.Posts.Cols then
+            site, [| devices.[(p.StampRow - 1) * r.Stamp.Posts.Cols + p.StampCol - 1] |]
+        else
+            site, [||]
+
     /// Every chiplet the stamp can pick from a source cluster, with the index that picks it
     let clusterChiplets (r: Recipe) (regionRow: int) (regionCol: int) (row: int) (col: int) =
         let pitch = r.Source.ChipletPitch
@@ -1165,30 +1224,43 @@ module PrintSim =
 
     /// Lays clean sites out on the part of the tape zone past the recipe's clean origin,
     /// or explains why none fit
-    let tapeLayout (r: Recipe) (tool: Tool) : Result<TapeLayout, string> =
+    let tapeLayout (r: Recipe) (tape: Tape) : Result<TapeLayout, string> =
         let cell, chipletPitch = cleanCell r
-
-        let room =
-            vec
-                (tool.TapeSize.X - abs (tool.TapeOrigin.X - r.Clean.Origin.X))
-                (tool.TapeSize.Y - abs (tool.TapeOrigin.Y - r.Clean.Origin.Y))
-
+        // How far the clean origin is in from the tape origin; the sites run on from there
+        let inside = vec (tape.Origin.X - r.Clean.Origin.X) (tape.Origin.Y - r.Clean.Origin.Y)
+        let room = vec (tape.Size.X - inside.X) (tape.Size.Y - inside.Y)
         let fit (space: float) (size: float) = int (Math.Floor(space / size + 1e-9))
 
-        if cell.X <= 0.0 || cell.Y <= 0.0 then
-            Error "The recipe's clean site size is zero"
-        elif fit room.X cell.X < 1 then
-            Error "The stamp is longer than the cleaning tape zone past the recipe's CleanXOrigin"
-        elif fit room.Y cell.Y < 1 then
-            Error "The stamp is wider than the cleaning tape zone past the recipe's CleanYOrigin"
-        else
-            let g = indexGrid r.Stamp.PostPitch chipletPitch
+        let offTape axis (origin: float) (inside: float) (tapeOrigin: float) (size: float) =
+            if inside < -1e-9 || inside > size + 1e-9 then
+                Some(
+                    sprintf "The recipe's Clean%sOrigin %.3f is off the cleaning tape, which runs from %s %.3f to %.3f"
+                        axis origin axis (tapeOrigin - size) tapeOrigin
+                )
+            else
+                None
 
-            Ok
-                { Sites =
-                    { Cols = fit room.X cell.X
-                      Rows = fit room.Y cell.Y }
-                  Indices = g.Cols * g.Rows }
+        let layout () =
+            if cell.X <= 0.0 || cell.Y <= 0.0 then
+                Error "The recipe's clean site size is zero"
+            elif fit room.X cell.X < 1 then
+                Error "The stamp is longer than the cleaning tape zone past the recipe's CleanXOrigin"
+            elif fit room.Y cell.Y < 1 then
+                Error "The stamp is wider than the cleaning tape zone past the recipe's CleanYOrigin"
+            else
+                let g = indexGrid r.Stamp.PostPitch chipletPitch
+
+                Ok
+                    { Sites =
+                        { Cols = fit room.X cell.X
+                          Rows = fit room.Y cell.Y }
+                      Indices = g.Cols * g.Rows }
+
+        match offTape "X" r.Clean.Origin.X inside.X tape.Origin.X tape.Size.X,
+              offTape "Y" r.Clean.Origin.Y inside.Y tape.Origin.Y tape.Size.Y with
+        | Some e, _
+        | None, Some e -> Error e
+        | None, None -> layout ()
 
     /// Cleans the tape holds before it has to be indexed
     let tapeCapacity (layout: TapeLayout) =
@@ -1223,10 +1295,27 @@ module PrintSim =
             None
 
     let private outOfStage (tool: Tool option) (what: string) (p: Vec) =
-        match tool with
-        | Some t when p.X < 0.0 || p.Y < 0.0 || p.X > t.StageRange.X || p.Y > t.StageRange.Y ->
+        match tool |> Option.bind (fun t -> t.StageRange) with
+        | Some range when p.X < 0.0 || p.Y < 0.0 || p.X > range.X || p.Y > range.Y ->
             Some(sprintf "%s position %.3f, %.3f is outside the stage range" what p.X p.Y)
         | _ -> None
+
+    /// A clean with any of the stamp's posts off the cleaning tape. Each post takes up its
+    /// pitch, so together they cover the stamp's footprint.
+    let private offTape (r: Recipe) (tool: Tool option) (site: CleanSite, p: Vec) =
+        match tool |> Option.bind (fun t -> t.Tape) with
+        | Some tape ->
+            let size = stampSize r
+            let half = vec (size.X / 2.0) (size.Y / 2.0)
+
+            if p.X - half.X < tape.Origin.X - tape.Size.X - 1e-9
+               || p.Y - half.Y < tape.Origin.Y - tape.Size.Y - 1e-9
+               || p.X + half.X > tape.Origin.X + 1e-9
+               || p.Y + half.Y > tape.Origin.Y + 1e-9 then
+                Some(sprintf "Clean %d,%d:%d puts stamp posts off the cleaning tape" site.Row site.Col site.Index)
+            else
+                None
+        | None -> None
 
     /// Warnings for map coordinates that the recipe doesn't have
     let transferWarnings (r: Recipe) (t: Transfer) =
@@ -1240,7 +1329,9 @@ module PrintSim =
           outside "Print region row" t.Place.RegionRow r.Target.Clusters.Rows
           outside "Print region column" t.Place.RegionCol r.Target.Clusters.Cols
           outside "Print row" t.Place.Row r.Target.Prints.Rows
-          outside "Print column" t.Place.Col r.Target.Prints.Cols ]
+          outside "Print column" t.Place.Col r.Target.Prints.Cols
+          outside "Print stamp row" t.Place.StampRow r.Stamp.Posts.Rows
+          outside "Print stamp column" t.Place.StampCol r.Stamp.Posts.Cols ]
         |> List.choose id
 
     /// Every print of a map in run order, loops included. Returns the steps and any
@@ -1259,8 +1350,10 @@ module PrintSim =
             match needsAuto, tool with
             | false, _ -> None, []
             | true, None -> None, [ "Open the tool's config file to place auto cleans" ]
-            | true, Some t ->
-                match tapeLayout r t with
+            // The tool's problems already say when it has no tape
+            | true, Some { Tape = None } -> None, []
+            | true, Some { Tape = Some tape } ->
+                match tapeLayout r tape with
                 | Ok l -> Some l, []
                 | Error e -> None, [ e ]
 
@@ -1325,7 +1418,11 @@ module PrintSim =
                          printedBefore i t
                          outOfStage tool "Pick" pick
                          outOfStage tool "Print" print
-                         clean |> Option.bind (snd >> outOfStage tool "Clean") ]
+                         clean |> Option.bind (snd >> outOfStage tool "Clean")
+                         clean |> Option.bind (offTape r tool) ]
                        |> List.choose id) })
 
-        steps, runWarnings
+        let toolProblems =
+            tool |> Option.map (fun t -> t.Problems) |> Option.defaultValue []
+
+        steps, toolProblems @ runWarnings
