@@ -502,6 +502,18 @@ let ``reads a legacy cycle file and numbers its transfers`` () =
     Assert.Equal(Some { Row = 1; Col = 2; Index = 3 }, t.Clean)
 
 [<Fact>]
+let ``a cycle file row can leave its clean site blank`` () =
+    let m =
+        parseMapCsv [| "srr,src,sr,sc,si,trr,trc,tr,tc,cr,cc,ci"
+                       "1,2,3,1,4,2,1,1,2,1,2,3"
+                       "1,2,3,2,4,2,1,1,3,,,"
+                       "1,2,3,3,4,2,1,1,4" |]
+
+    Assert.Equal(Some { Row = 1; Col = 2; Index = 3 }, m.Transfers.[0].Clean)
+    Assert.Equal(None, m.Transfers.[1].Clean)
+    Assert.Equal(None, m.Transfers.[2].Clean)
+
+[<Fact>]
 let ``a metrology cycle file is not a transfer map`` () =
     let ex =
         Assert.ThrowsAny<exn>(fun () -> parseMapCsv [| "trr,trc,tr,tc"; "1,1,1,1" |] |> ignore)

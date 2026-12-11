@@ -1109,10 +1109,10 @@ module PrintSim =
                       StampCol = get "stc" |> Option.defaultValue 1 }
                   Clean =
                     if hasClean then
-                        Some
-                            { Row = req "cr"
-                              Col = req "cc"
-                              Index = req "ci" }
+                        // A row may leave the clean site blank to use the recipe's auto clean
+                        match get "cr", get "cc", get "ci" with
+                        | Some r, Some c, Some i -> Some { Row = r; Col = c; Index = i }
+                        | _ -> None
                     else
                         None })
 
