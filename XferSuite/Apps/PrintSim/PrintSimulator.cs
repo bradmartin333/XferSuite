@@ -238,6 +238,7 @@ namespace XferSuite.Apps.PrintSim
         /// The ID column is hidden when every print's number is its transfer ID
         /// </summary>
         private bool _hideId;
+        private Font _boldFont;
 
         private readonly PlotModel _model = new PlotModel();
         private readonly LinearAxis _xAxis = new LinearAxis
@@ -314,6 +315,7 @@ namespace XferSuite.Apps.PrintSim
         {
             playTimer.Stop();
             detailTimer.Stop();
+            _boldFont?.Dispose();
         }
 
         #region Files
@@ -933,7 +935,7 @@ namespace XferSuite.Apps.PrintSim
                 { colId, "99999" },
                 { colPick, "99,99,99,99:99" },
                 { colPrint, "99,99,99,99" },
-                { colClean, "99,99:99 (new tape)" },
+                { colClean, "99,99:99" },
             };
             int total = 0;
             foreach (var pair in samples)
@@ -953,14 +955,13 @@ namespace XferSuite.Apps.PrintSim
             var t = step.Transfer;
             string clean = step.Clean == null
                 ? ""
-                : string.Format("{0},{1}:{2}", step.Clean.Value.Item1.Row, step.Clean.Value.Item1.Col, step.Clean.Value.Item1.Index)
-                    + (step.TapeIndexed ? " (new tape)" : "");
+                : string.Format("{0},{1}:{2}", step.Clean.Value.Item1.Row, step.Clean.Value.Item1.Col, step.Clean.Value.Item1.Index);
             string print = string.Format("{0},{1},{2},{3}", t.Place.RegionRow, t.Place.RegionCol, t.Place.Row, t.Place.Col);
             if (t.Place.StampRow != 1 || t.Place.StampCol != 1)
                 print += string.Format(" post {0},{1}", t.Place.StampRow, t.Place.StampCol);
             bool warned = !step.Warnings.IsEmpty;
 
-            e.Item = new ListViewItem(new[]
+            var item = new ListViewItem(new[]
             {
                 step.Number.ToString(),
                 t.Id.ToString(),
@@ -972,10 +973,24 @@ namespace XferSuite.Apps.PrintSim
                 ToolTipText = (warned ? string.Join("\n", step.Warnings) + "\n\n" : "")
                     + string.Format("Pick at {0:0.###}, {1:0.###}\nPrint at {2:0.###}, {3:0.###}{4}",
                         step.Pick.X, step.Pick.Y, step.Print.X, step.Print.Y,
-                        step.Clean == null ? "" : string.Format("\nClean at {0:0.###}, {1:0.###}", step.Clean.Value.Item2.X, step.Clean.Value.Item2.Y)),
+                        step.Clean == null ? "" : string.Format("\nClean at {0:0.###}, {1:0.###}", step.Clean.Value.Item2.X, step.Clean.Value.Item2.Y))
+                    + (step.TapeIndexed ? "\nThe cleaning tape is indexed before this clean" : ""),
                 BackColor = warned ? Color.MistyRose : SystemColors.Window,
                 ForeColor = warned ? Color.Firebrick : SystemColors.WindowText,
             };
+            if (step.TapeIndexed)
+            {
+                // The clean is bold where the tape is indexed, so each cell needs its own colors
+                item.UseItemStyleForSubItems = false;
+                foreach (ListViewItem.ListViewSubItem sub in item.SubItems)
+                {
+                    sub.BackColor = item.BackColor;
+                    sub.ForeColor = item.ForeColor;
+                }
+                if (_boldFont == null) _boldFont = new Font(listView.Font, FontStyle.Bold);
+                item.SubItems[colClean.Index].Font = _boldFont;
+            }
+            e.Item = item;
         }
 
         private void ListView_SelectedIndexChanged(object sender, EventArgs e)
