@@ -325,12 +325,16 @@
       <Print WaferID="DEMO-T" RegionRow="3" RegionColumn="3" Row="3" Column="3" />
     </Transfer>
     <Transfer UniqueID="82">
-      <Pick WaferID="DEMO-S" RegionRow="1" RegionColumn="1" Row="1" Column="1" Index="7" />
+      <Pick WaferID="DEMO-S" RegionRow="1" RegionColumn="1" Row="1" Column="1" Index="10" />
       <Print WaferID="DEMO-T" RegionRow="4" RegionColumn="1" Row="1" Column="1" />
     </Transfer>
     <Transfer UniqueID="83">
-      <Pick WaferID="DEMO-S" RegionRow="1" RegionColumn="1" Row="1" Column="2" Index="10" />
+      <Pick WaferID="DEMO-S" RegionRow="1" RegionColumn="1" Row="1" Column="2" Index="3" />
       <Print WaferID="DEMO-T" RegionRow="3" RegionColumn="3" Row="3" Column="4" />
+    </Transfer>
+    <Transfer UniqueID="84">
+      <Pick WaferID="DEMO-S" RegionRow="2" RegionColumn="1" Row="2" Column="2" Index="5" />
+      <Print WaferID="DEMO-T" RegionRow="1" RegionColumn="1" Row="1" Column="1" />
     </Transfer>
   </Transfers>
   <TransferMapCleanType>Auto</TransferMapCleanType>

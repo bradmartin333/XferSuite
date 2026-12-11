@@ -473,8 +473,8 @@ let ``map coordinates the recipe doesn't have are flagged`` () =
 
 [<Fact>]
 let ``picking a chiplet that's already gone is flagged in each loop`` () =
-    let other = { transfer 2 None with Pick = pick 1 1 1 1 2 }
-    let again = transfer 3 None
+    let other = { transfer 2 None with Pick = pick 1 1 1 1 2; Place = place 1 1 1 2 }
+    let again = { transfer 3 None with Place = place 1 1 2 1 }
     let steps, _ = simulate recipe None (mapOf [| transfer 1 None; other; again |] 2)
 
     Assert.Equal<string list>([], steps.[0].Warnings)
@@ -483,6 +483,17 @@ let ``picking a chiplet that's already gone is flagged in each loop`` () =
     // Each loop starts with a full source
     Assert.Equal<string list>([], steps.[3].Warnings)
     Assert.Equal<string list>([ "Pick 1,1,1,1:1 was already picked by print 4" ], steps.[5].Warnings)
+
+[<Fact>]
+let ``printing on a site that's already printed is flagged in each loop`` () =
+    let other = { transfer 2 None with Pick = pick 1 1 1 1 2; Place = place 1 1 1 2 }
+    let again = { transfer 3 None with Pick = pick 1 1 1 1 3 }
+    let steps, _ = simulate recipe None (mapOf [| transfer 1 None; other; again |] 2)
+
+    Assert.Equal<string list>([], steps.[1].Warnings)
+    Assert.Equal<string list>([ "Print 1,1,1,1 was already printed by print 1" ], steps.[2].Warnings)
+    Assert.Equal<string list>([], steps.[3].Warnings)
+    Assert.Equal<string list>([ "Print 1,1,1,1 was already printed by print 4" ], steps.[5].Warnings)
 
 [<Fact>]
 let ``positions off the stage are flagged`` () =

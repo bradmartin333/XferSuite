@@ -1266,25 +1266,32 @@ module PrintSim =
 
         let first = if r.Clean.StartWithClean then 1 else 0
 
-        // The first time each chiplet is picked in one pass through the map. A loop runs the map
-        // again on a full source, so a chiplet is only gone for the rest of its own loop.
-        let firstPicks =
-            map.Transfers
-            |> Array.mapi (fun j t -> t.Pick, j)
-            |> Array.distinctBy fst
-            |> dict
+        // Warns when an earlier print in the same pass through the map used the same chiplet or
+        // print site. A loop runs the map again on a full source and an empty target, so a site
+        // is only used for the rest of its own loop.
+        let usedBefore (key: Transfer -> 'K) (describe: 'K -> string) (verb: string) =
+            let first =
+                map.Transfers
+                |> Array.mapi (fun j t -> key t, j)
+                |> Array.distinctBy fst
+                |> dict
 
-        let pickedBefore i (t: Transfer) =
-            let j = firstPicks.[t.Pick]
+            fun i (t: Transfer) ->
+                let j = first.[key t]
 
-            if j < i % n then
-                let p = t.Pick
-                Some(
-                    sprintf "Pick %d,%d,%d,%d:%d was already picked by print %d"
-                        p.RegionRow p.RegionCol p.Row p.Col p.Index (i - i % n + j + 1)
-                )
-            else
-                None
+                if j < i % n then
+                    Some(sprintf "%s was already %s by print %d" (describe (key t)) verb (i - i % n + j + 1))
+                else
+                    None
+
+        let pickedBefore =
+            usedBefore (fun t -> t.Pick) (fun p ->
+                sprintf "Pick %d,%d,%d,%d:%d" p.RegionRow p.RegionCol p.Row p.Col p.Index) "picked"
+
+        let printedBefore =
+            usedBefore (fun t -> t.Place) (fun p ->
+                sprintf "Print %d,%d,%d,%d%s" p.RegionRow p.RegionCol p.Row p.Col
+                    (if p.StampRow = 1 && p.StampCol = 1 then "" else sprintf " post %d,%d" p.StampRow p.StampCol)) "printed"
 
         let steps =
             transfers
@@ -1315,6 +1322,7 @@ module PrintSim =
                   Warnings =
                     transferWarnings r t
                     @ ([ pickedBefore i t
+                         printedBefore i t
                          outOfStage tool "Pick" pick
                          outOfStage tool "Print" print
                          clean |> Option.bind (snd >> outOfStage tool "Clean") ]
