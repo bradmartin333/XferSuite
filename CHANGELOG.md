@@ -36,4 +36,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Plots redraw after the window is maximized or snapped, "Save Plot" keeps the on-screen X:Y scale, and saving no longer leaks memory.
 - The Camera viewer no longer leaks memory with every frame, and reliably saves and restores its layout on every PC.
 - Unexpected errors show a short message and are logged to `%LOCALAPPDATA%\XferSuite\error.log`.
-- Print Cycle Simulation outlines each source cluster around its chiplets, instead of a row and column of chiplets off when a stamp post picks several chiplets.
+- Print Cycle Simulation outlines each source cluster, pick and current pick around the cluster's chiplets, instead of a row or column of chiplets off when a stamp post picks several chiplets.

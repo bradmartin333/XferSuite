@@ -722,6 +722,12 @@ namespace XferSuite.Apps.PrintSim
         /// </summary>
         private RectangleBarItem Footprint(Sim.Vec p) => Centered(p, Sim.stampSize(_recipe));
 
+        /// <summary>
+        /// The source cluster a pick takes chiplets from, outlined around its chiplets
+        /// </summary>
+        private RectangleBarItem PickFootprint(Sim.Pick p) =>
+            Footprint(Sim.clusterCenter(_recipe, p.RegionRow, p.RegionCol, p.Row, p.Col));
+
         private RectangleBarItem CleanFootprint(Sim.Vec p) => Centered(p, Sim.stampSize(_recipe));
 
         private static RectangleBarItem Centered(Sim.Vec p, Sim.Vec size) =>
@@ -746,13 +752,14 @@ namespace XferSuite.Apps.PrintSim
                     if (_steps[i].TapeIndexed) lastIndex = i;
 
                 // Loops go back over the same sites, so each footprint is drawn once
-                var picks = new HashSet<Sim.Vec>();
+                // Each index picked adds to its cluster's fill
+                var picks = new HashSet<Sim.Pick>();
                 var prints = new HashSet<Sim.Vec>();
                 var cleans = new HashSet<Sim.Vec>();
                 for (int i = 0; i < _done; i++)
                 {
                     var step = _steps[i];
-                    if (picks.Add(step.Pick)) _pickSeries.Items.Add(Footprint(step.Pick));
+                    if (picks.Add(step.Transfer.Pick)) _pickSeries.Items.Add(PickFootprint(step.Transfer.Pick));
                     if (prints.Add(step.Print)) _printSeries.Items.Add(Footprint(step.Print));
                     if (i >= lastIndex && step.Clean != null && cleans.Add(step.Clean.Value.Item2))
                         _cleanSeries.Items.Add(CleanFootprint(step.Clean.Value.Item2));
@@ -762,7 +769,7 @@ namespace XferSuite.Apps.PrintSim
                 if (_done > 0)
                 {
                     var current = _steps[_done - 1];
-                    _currentSeries.Items.Add(Footprint(current.Pick));
+                    _currentSeries.Items.Add(PickFootprint(current.Transfer.Pick));
                     _currentSeries.Items.Add(Footprint(current.Print));
                     if (current.Clean != null) _currentSeries.Items.Add(CleanFootprint(current.Clean.Value.Item2));
                     if (_ShowPath)
@@ -789,7 +796,7 @@ namespace XferSuite.Apps.PrintSim
         private void AddWarnings(Sim.Step step)
         {
             bool About(string what) => step.Warnings.Any(w => w.StartsWith(what + " "));
-            if (About("Pick")) _warningSeries.Items.Add(Footprint(step.Pick));
+            if (About("Pick")) _warningSeries.Items.Add(PickFootprint(step.Transfer.Pick));
             if (About("Print")) _warningSeries.Items.Add(Footprint(step.Print));
             if (About("Clean") && step.Clean != null) _warningSeries.Items.Add(CleanFootprint(step.Clean.Value.Item2));
         }
