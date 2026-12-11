@@ -1091,14 +1091,21 @@ namespace XferSuite.Apps.PrintSim
                 Width = Math.Max(1, plotView.Width),
                 Height = Math.Max(1, plotView.Height),
             };
+            var background = _model.Background;
             try
             {
+                // The plot has no background of its own, which saves as transparent
+                _model.Background = OxyColors.White;
                 using (var stream = File.Create(path))
                     exporter.Export(_model, stream);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
                 MessageBox.Show(string.Format("Couldn't save {0}\n\n{1}", Path.GetFileName(path), ex.Message), "XferSuite");
+            }
+            finally
+            {
+                _model.Background = background;
             }
         }
     }
