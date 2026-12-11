@@ -35,6 +35,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - PASS, FAIL and NA are recognised however many spaces surround them.
 - Inline Positions filters now apply to the box, sigma and yield plots, and prints with 0% yield now show on the yield plot.
 - Inline Positions no longer crashes, or shows `NaN%`, when every position is filtered out.
+- The Camera viewer no longer leaks a frame when it is closed while a frame is still waiting to be shown.
+- Print vectors in the print plot are no longer drawn gray when every vector in a print has the same error, for example a print with a single vector.
+- Inline Positions position plots no longer come out with wrong axis ranges or stay blank when drawn before the window has a size.
+- Inline Positions histograms no longer slow down or freeze when a file has extreme outlier values, because the normal curve now uses a limited number of points.
 - Plots redraw after the window is maximized or snapped, "Save Plot" keeps the on-screen X:Y scale, and saving no longer leaks memory.
 - The Camera viewer no longer leaks memory with every frame, and reliably saves and restores its layout on every PC.
 - Unexpected errors show a short message and are logged to `%LOCALAPPDATA%\XferSuite\error.log`.

@@ -279,7 +279,8 @@ namespace XferSuite.Apps.InlinePositions
                 Title = "Y Position (mm)"
             };
 
-            double plotAspectRatio = (double)view.Width / view.Height;
+            // A view that isn't laid out yet has no size, so use a square plot instead of dividing by zero
+            double plotAspectRatio = view.Width > 0 && view.Height > 0 ? (double)view.Width / view.Height : 1;
             double dataAspectRatio = (xMax - xMin) / (yMax - yMin);
 
             if (dataAspectRatio > plotAspectRatio)
@@ -426,9 +427,13 @@ namespace XferSuite.Apps.InlinePositions
             LineSeries lineSeries = new LineSeries() { StrokeThickness = 3, Color = OxyColors.LightGreen };
             try
             {
+                double min = data.Min();
                 double max = data.Max();
+                // Keep the 0.01 step for normal data, but widen it so outliers can't create millions of points
+                const int maxPoints = 2000;
+                double step = Math.Max(0.01, (max - min) / maxPoints);
                 List<double> points = new List<double>();
-                for (double i = data.Min(); i < max; i += 0.01)
+                for (double i = min; i < max; i += step)
                     points.Add(i);
                 // Build the distribution once rather than once per point
                 double[] densities = Stats.normDensities(data, points.ToArray());
