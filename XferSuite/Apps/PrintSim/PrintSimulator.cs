@@ -305,6 +305,9 @@ namespace XferSuite.Apps.PrintSim
 #pragma warning restore CS0618
             plotView.Model = _model;
             SizeColumns();
+            listView.OwnerDraw = true;
+            listView.DrawColumnHeader += (s, e) => e.DrawDefault = true;
+            listView.DrawSubItem += ListView_DrawSubItem;
             listView.ColumnWidthChanging += (s, e) =>
             {
                 if (_hideId && e.ColumnIndex == colId.Index)
@@ -992,6 +995,29 @@ namespace XferSuite.Apps.PrintSim
                 BackColor = warned ? Color.MistyRose : SystemColors.Window,
                 ForeColor = warned ? Color.Firebrick : SystemColors.WindowText,
             };
+        }
+
+        /// <summary>
+        /// Rows with warnings are pink, and the current print is a deeper red in place of the usual
+        /// selection color. Every other row is drawn as usual.
+        /// </summary>
+        private void ListView_DrawSubItem(object sender, DrawListViewSubItemEventArgs e)
+        {
+            if (_steps[e.ItemIndex].Warnings.IsEmpty)
+            {
+                e.DrawDefault = true;
+                return;
+            }
+            bool current = e.ItemIndex == _done - 1;
+            using (var back = new SolidBrush(current ? Color.LightCoral : Color.MistyRose))
+                e.Graphics.FillRectangle(back, e.Bounds);
+            // A list view always draws its first column on the left
+            var align = e.ColumnIndex > 0 && listView.Columns[e.ColumnIndex].TextAlign == System.Windows.Forms.HorizontalAlignment.Right
+                ? TextFormatFlags.Right
+                : TextFormatFlags.Left;
+            var bounds = Rectangle.Inflate(e.Bounds, -1, 0);
+            TextRenderer.DrawText(e.Graphics, e.SubItem.Text, listView.Font, bounds, current ? Color.DarkRed : Color.Firebrick,
+                align | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
 
         private void ListView_SelectedIndexChanged(object sender, EventArgs e)
