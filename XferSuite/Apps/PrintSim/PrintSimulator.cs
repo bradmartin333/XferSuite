@@ -1142,7 +1142,12 @@ namespace XferSuite.Apps.PrintSim
                 total += pair.Key.Width;
             }
             int listWidth = total + SystemInformation.VerticalScrollBarWidth + 6;
-            splitContainer.SplitterDistance = Math.Max(200, splitContainer.Width - splitContainer.SplitterWidth - listWidth);
+            // The splitter can't go outside the panels' minimum sizes, and a narrow window may leave no room
+            int least = splitContainer.Panel1MinSize;
+            int most = splitContainer.Width - splitContainer.Panel2MinSize - splitContainer.SplitterWidth;
+            if (most < least) return;
+            int distance = Math.Max(200, splitContainer.Width - splitContainer.SplitterWidth - listWidth);
+            splitContainer.SplitterDistance = Math.Min(most, Math.Max(least, distance));
         }
 
         private void ListView_RetrieveVirtualItem(object sender, RetrieveVirtualItemEventArgs e)
