@@ -319,6 +319,10 @@ namespace XferSuite.Apps.PrintSim
             _xAxis.AxisChanged += (s, e) => QueueDetail();
             _yAxis.AxisChanged += (s, e) => QueueDetail();
 #pragma warning restore CS0618
+            // The margin around the axes matches the form and the plot area itself is white
+            _model.Background = Oxy(BackColor);
+            _model.PlotAreaBackground = OxyColors.White;
+            statusStrip.BackColor = Color.Gainsboro;
             plotView.Model = _model;
             SizeColumns();
             listView.OwnerDraw = true;
@@ -559,7 +563,7 @@ namespace XferSuite.Apps.PrintSim
             {
                 LegendPosition = LegendPosition.TopLeft,
                 LegendPlacement = LegendPlacement.Inside,
-                LegendBackground = OxyColor.FromAColor(200, OxyColors.White),
+                LegendBackground = OxyColors.White,
                 LegendBorder = OxyColors.LightGray,
             });
 
@@ -630,7 +634,7 @@ namespace XferSuite.Apps.PrintSim
                 double height = lineHeight * _lines.Length + 2 * Padding;
                 var area = PlotModel.PlotArea;
                 var box = new OxyRect(area.Right - Margin - width, area.Bottom - Margin - height, width, height);
-                rc.DrawRectangle(box, OxyColor.FromAColor(200, OxyColors.White), OxyColors.LightGray, 1, EdgeRenderingMode.Automatic);
+                rc.DrawRectangle(box, OxyColors.White, OxyColors.LightGray, 1, EdgeRenderingMode.Automatic);
                 for (int i = 0; i < _lines.Length; i++)
                     rc.DrawText(new ScreenPoint(box.Left + Padding, box.Top + Padding + i * lineHeight), _lines[i], OxyColors.Black,
                         font, size, 400, 0, OxyPlot.HorizontalAlignment.Left, VerticalAlignment.Top);
