@@ -103,7 +103,7 @@ namespace XferSuite.Apps.PrintSim
             }
         }
 
-        private bool _ShowLegend = true;
+        private bool _ShowLegend = false;
         [
             Category("User Parameters"),
             Description("Show the legend on the plot"),
@@ -183,6 +183,22 @@ namespace XferSuite.Apps.PrintSim
             }
         }
 
+        private Color _WarningColor = Color.Gold;
+        [
+            Category("User Parameters"),
+            Description("Fill of each pick, print or clean with a warning, such as a map coordinate the recipe doesn't have"),
+            DisplayName("Warning Color")
+        ]
+        public Color WarningColor
+        {
+            get => _WarningColor;
+            set
+            {
+                _WarningColor = value;
+                MakePlot(false);
+            }
+        }
+
         private Color _SiteColor = Color.Silver;
         [
             Category("User Parameters"),
@@ -239,6 +255,7 @@ namespace XferSuite.Apps.PrintSim
         private readonly RectangleBarSeries _printSeries = Rectangles("Printed", "Print");
         private readonly RectangleBarSeries _cleanSeries = Rectangles("Cleaned since the last tape index", "Clean");
         private readonly RectangleBarSeries _currentSeries = Rectangles("Current print", "Current print");
+        private readonly RectangleBarSeries _warningSeries = Rectangles("Warnings", "Warning");
         private readonly RectangleBarSeries _chipletSeries = Rectangles("Chiplets", "Chiplet");
         private readonly RectangleBarSeries _pickedChipletSeries = Rectangles("Picked chiplets", "Picked chiplet");
         private readonly RectangleBarSeries _deviceSeries = Rectangles("Printed devices", "Printed device");
@@ -480,6 +497,7 @@ namespace XferSuite.Apps.PrintSim
             _pickSeries.FillColor = Oxy(_SourceColor, PickAlpha());
             _printSeries.FillColor = Oxy(_TargetColor, 180);
             _cleanSeries.FillColor = Oxy(_CleanColor, 140);
+            _warningSeries.FillColor = Oxy(_WarningColor, 200);
             _currentSeries.FillColor = OxyColors.Transparent;
             _currentSeries.StrokeColor = Oxy(_CurrentColor);
             _currentSeries.StrokeThickness = 2;
@@ -490,7 +508,7 @@ namespace XferSuite.Apps.PrintSim
             _emptyDeviceSeries.FillColor = Oxy(_SiteColor, 110);
             _emptyDeviceSeries.RenderInLegend = false;
             foreach (var s in new Series[] { _emptyDeviceSeries, _pickedChipletSeries, _chipletSeries, _deviceSeries,
-                _pickSeries, _cleanSeries, _printSeries, _currentSeries, _pathSeries })
+                _pickSeries, _cleanSeries, _printSeries, _warningSeries, _currentSeries, _pathSeries })
                 _model.Series.Add(s);
 
             if (resetAxes) ResetView();
@@ -648,6 +666,7 @@ namespace XferSuite.Apps.PrintSim
             _printSeries.Items.Clear();
             _cleanSeries.Items.Clear();
             _currentSeries.Items.Clear();
+            _warningSeries.Items.Clear();
             _pathSeries.Points.Clear();
 
             if (_recipe != null)
@@ -667,6 +686,7 @@ namespace XferSuite.Apps.PrintSim
                     if (prints.Add(step.Print)) _printSeries.Items.Add(Footprint(step.Print));
                     if (i >= lastIndex && step.Clean != null && cleans.Add(step.Clean.Value.Item2))
                         _cleanSeries.Items.Add(CleanFootprint(step.Clean.Value.Item2));
+                    if (!step.Warnings.IsEmpty) AddWarnings(step);
                 }
 
                 if (_done > 0)
@@ -690,6 +710,18 @@ namespace XferSuite.Apps.PrintSim
                 : string.Format("{0} / {1} prints", _done, _steps.Length);
             UpdateWarningText();
             UpdateChiplets();
+        }
+
+        /// <summary>
+        /// Fills the pick, print or clean footprint that each of the step's warnings is about.
+        /// Every warning starts with "Pick", "Print" or "Clean".
+        /// </summary>
+        private void AddWarnings(Sim.Step step)
+        {
+            bool About(string what) => step.Warnings.Any(w => w.StartsWith(what + " "));
+            if (About("Pick")) _warningSeries.Items.Add(Footprint(step.Pick));
+            if (About("Print")) _warningSeries.Items.Add(Footprint(step.Print));
+            if (About("Clean") && step.Clean != null) _warningSeries.Items.Add(CleanFootprint(step.Clean.Value.Item2));
         }
 
         /// <summary>
