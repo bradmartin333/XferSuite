@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The Print Cycle Simulation button on the main menu has a new icon: a circle that dissolves from solid black into a grid of chiplets.
 - "Print Remove Median Error" is now on by default, and "Print Vector Magnitude" defaults to 1500 (was 200).
 - The Fingerprint entropy settings are replaced by the entropy option on the Quality tab.
 - Clicking empty space or the only selected print clears the print list selection, and all prints are plotted again.
