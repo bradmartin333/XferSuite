@@ -472,6 +472,19 @@ let ``map coordinates the recipe doesn't have are flagged`` () =
     )
 
 [<Fact>]
+let ``picking a chiplet that's already gone is flagged in each loop`` () =
+    let other = { transfer 2 None with Pick = pick 1 1 1 1 2 }
+    let again = transfer 3 None
+    let steps, _ = simulate recipe None (mapOf [| transfer 1 None; other; again |] 2)
+
+    Assert.Equal<string list>([], steps.[0].Warnings)
+    Assert.Equal<string list>([], steps.[1].Warnings)
+    Assert.Equal<string list>([ "Pick 1,1,1,1:1 was already picked by print 1" ], steps.[2].Warnings)
+    // Each loop starts with a full source
+    Assert.Equal<string list>([], steps.[3].Warnings)
+    Assert.Equal<string list>([ "Pick 1,1,1,1:1 was already picked by print 4" ], steps.[5].Warnings)
+
+[<Fact>]
 let ``positions off the stage are flagged`` () =
     let r = recipeWith [ "TargetR1C1XPosGlobal", "600" ]
     let steps, _ = simulate r (Some tool) (mapOf [| transfer 1 None |] 1)

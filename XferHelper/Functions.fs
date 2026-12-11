@@ -1266,6 +1266,26 @@ module PrintSim =
 
         let first = if r.Clean.StartWithClean then 1 else 0
 
+        // The first time each chiplet is picked in one pass through the map. A loop runs the map
+        // again on a full source, so a chiplet is only gone for the rest of its own loop.
+        let firstPicks =
+            map.Transfers
+            |> Array.mapi (fun j t -> t.Pick, j)
+            |> Array.distinctBy fst
+            |> dict
+
+        let pickedBefore i (t: Transfer) =
+            let j = firstPicks.[t.Pick]
+
+            if j < i % n then
+                let p = t.Pick
+                Some(
+                    sprintf "Pick %d,%d,%d,%d:%d was already picked by print %d"
+                        p.RegionRow p.RegionCol p.Row p.Col p.Index (i - i % n + j + 1)
+                )
+            else
+                None
+
         let steps =
             transfers
             |> Array.mapi (fun i t ->
@@ -1294,7 +1314,8 @@ module PrintSim =
                   TapeIndexed = indexed
                   Warnings =
                     transferWarnings r t
-                    @ ([ outOfStage tool "Pick" pick
+                    @ ([ pickedBefore i t
+                         outOfStage tool "Pick" pick
                          outOfStage tool "Print" print
                          clean |> Option.bind (snd >> outOfStage tool "Clean") ]
                        |> List.choose id) })
