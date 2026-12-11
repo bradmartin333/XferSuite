@@ -753,6 +753,9 @@ module PrintSim =
     type Recipe =
         { Name: string
           AutoClean: bool
+          /// Wafer diameters in mm, when the recipe gives them
+          SourceWaferSize: float option
+          TargetWaferSize: float option
           Source: Source
           Target: Target
           Stamp: Stamp
@@ -881,11 +884,21 @@ module PrintSim =
               ClusterPitch = vecOf source "SourceXClusterPitch" "SourceYClusterPitch"
               ChipletPitch = vecOf source "SourceXChipletPitch" "SourceYChipletPitch" }
 
+        // Older recipes don't have the wafer sizes, and a zero means none was chosen
+        let waferSize name =
+            optionalElement recipe name
+            |> Option.bind (fun v ->
+                match Double.TryParse(v.Trim(), NumberStyles.Float, invariant) with
+                | true, d when d > 0.0 -> Some d
+                | _ -> None)
+
         let cleanVec xName yName (fallback: Vec) =
             vec (numOr fallback.X clean xName) (numOr fallback.Y clean yName)
 
         { Name = (element recipe "Name").Value
           AutoClean = flag recipe "RecipeAutoCleanEnable"
+          SourceWaferSize = waferSize "SourceWaferSize"
+          TargetWaferSize = waferSize "TargetWaferSize"
           Source = sourceData
           Target =
             { R1C1 = vecOf target "TargetR1C1XPosGlobal" "TargetR1C1YPosGlobal"

@@ -12,6 +12,8 @@ open XferHelper.PrintSim
 let recipeValues =
     [ "Name", "Test"
       "RecipeAutoCleanEnable", "1"
+      "SourceWaferSize", null
+      "TargetWaferSize", null
       "SourceR1C1XPosGlobal", "100"
       "SourceR1C1YPosGlobal", "200"
       "SourceAlpha", "0"
@@ -51,7 +53,7 @@ let recipeValues =
       "StartRecipeClean", "false" ]
 
 let private sections =
-    [ "Recipe", [ "Name"; "RecipeAutoCleanEnable" ]
+    [ "Recipe", [ "Name"; "RecipeAutoCleanEnable"; "SourceWaferSize"; "TargetWaferSize" ]
       "Source",
       [ "SourceR1C1XPosGlobal"; "SourceR1C1YPosGlobal"; "SourceAlpha"
         "SourceXRegions"; "SourceYRegions"; "SourceXRegionsPitch"; "SourceYRegionsPitch"
@@ -231,6 +233,17 @@ let ``a config without wafer sizes uses the chuck leveling wafer`` () =
     Assert.Equal(200.0, t.SourceDiameter)
     Assert.Equal(200.0, t.TargetDiameter)
     Assert.Equal(150.0, (parseTool (config "")).SourceDiameter)
+
+[<Fact>]
+let ``reads the wafer sizes from the recipe`` () =
+    let r = recipeWith [ "SourceWaferSize", "200"; "TargetWaferSize", "100" ]
+    Assert.Equal(Some 200.0, r.SourceWaferSize)
+    Assert.Equal(Some 100.0, r.TargetWaferSize)
+
+[<Fact>]
+let ``a recipe without wafer sizes, or with a zero, has none`` () =
+    Assert.Equal(None, recipe.SourceWaferSize)
+    Assert.Equal(None, (recipeWith [ "TargetWaferSize", "0" ]).TargetWaferSize)
 
 [<Fact>]
 let ``R1C1 index 1 is the recipe's R1C1 position`` () =

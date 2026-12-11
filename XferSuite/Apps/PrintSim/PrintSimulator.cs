@@ -618,10 +618,11 @@ namespace XferSuite.Apps.PrintSim
                     TextPosition = new DataPoint(range.X, range.Y),
                 });
             }
+            // The recipe knows the wafers it was taught on, so its sizes win over the config's
             if (_tool.SourceWafer != null)
-                AddWafer(_tool.SourceWafer.Value, _tool.SourceDiameter, Oxy(_SourceColor), "Source");
+                AddWafer(_tool.SourceWafer.Value, WaferDiameter(_recipe?.SourceWaferSize, _tool.SourceDiameter), Oxy(_SourceColor), "Source");
             if (_tool.TargetWafer != null)
-                AddWafer(_tool.TargetWafer.Value, _tool.TargetDiameter, Oxy(_TargetColor), "Target");
+                AddWafer(_tool.TargetWafer.Value, WaferDiameter(_recipe?.TargetWaferSize, _tool.TargetDiameter), Oxy(_TargetColor), "Target");
             if (_tool.Tape != null)
             {
                 var tape = _tool.Tape.Value;
@@ -642,6 +643,9 @@ namespace XferSuite.Apps.PrintSim
                 });
             }
         }
+
+        private static double WaferDiameter(FSharpOption<double> fromRecipe, double fromConfig) =>
+            FSharpOption<double>.get_IsSome(fromRecipe) ? fromRecipe.Value : fromConfig;
 
         private void AddWafer(Sim.Vec center, double diameter, OxyColor color, string name)
         {

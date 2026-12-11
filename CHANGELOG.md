@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Print Cycle Simulation sizes the source and target wafers from the recipe's wafer sizes, so a 200 mm wafer is no longer drawn as 150 mm when the tool config doesn't give its size.
+
 ## [4.12] - 2026-12-11
 
 ### Added
