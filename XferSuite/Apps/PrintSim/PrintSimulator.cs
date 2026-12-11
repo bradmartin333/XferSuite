@@ -491,7 +491,6 @@ namespace XferSuite.Apps.PrintSim
         private void UpdateFileText()
         {
             var parts = new List<string>();
-            if (_recipe != null) parts.Add("Recipe " + _recipe.Name + (RecipeIsDemo ? " (demo)" : " (" + Path.GetFileName(_recipePath) + ")"));
             if (_map != null)
                 parts.Add(string.Format("Map {0}: {1} transfers{2}", MapIsDemo ? "demo" : Path.GetFileName(_mapPath), _map.Transfers.Length,
                     _map.LoopCount > 1 ? " x " + _map.LoopCount + " loops" : ""));
