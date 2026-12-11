@@ -119,6 +119,22 @@ namespace XferSuite.Apps.PrintSim
             }
         }
 
+        private bool _ShowSetupLegend = false;
+        [
+            Category("User Parameters"),
+            Description("Show the recipe, transfer map and tool config in the bottom right of the plot"),
+            DisplayName("Show Setup Legend")
+        ]
+        public bool ShowSetupLegend
+        {
+            get => _ShowSetupLegend;
+            set
+            {
+                _ShowSetupLegend = value;
+                MakePlot(false);
+            }
+        }
+
         private bool _ShowLabels = false;
         [
             Category("User Parameters"),
@@ -549,6 +565,7 @@ namespace XferSuite.Apps.PrintSim
 
             if (_tool != null) AddTool();
             if (_recipe != null && _ShowRecipeSites) AddRecipeSites();
+            if (_ShowSetupLegend) _model.Annotations.Add(new SetupLegend(SetupLines()));
 
             _pickSeries.FillColor = Oxy(_SourceColor, PickAlpha());
             _printSeries.FillColor = Oxy(_TargetColor, 180);
@@ -569,6 +586,57 @@ namespace XferSuite.Apps.PrintSim
 
             if (resetAxes) ResetView();
             UpdateProgress();
+        }
+
+        /// <summary>
+        /// The files the simulation is running, for the setup legend
+        /// </summary>
+        private string[] SetupLines()
+        {
+            var lines = new List<string>();
+            lines.Add(_recipe == null ? "Recipe: none"
+                : string.Format("Recipe: {0}", RecipeIsDemo ? "demo" : Path.GetFileName(_recipePath)));
+            if (_recipe != null && !RecipeIsDemo) lines.Add("   " + _recipe.Name);
+            lines.Add(_map == null ? "Map: none"
+                : string.Format("Map: {0}, {1} transfers{2}", MapIsDemo ? "demo" : Path.GetFileName(_mapPath), _map.Transfers.Length,
+                    _map.LoopCount > 1 ? " x " + _map.LoopCount + " loops" : ""));
+            lines.Add(_tool == null ? "Config: none"
+                : string.Format("Config: {0}", ToolIsDemo ? "demo" : Path.GetFileName(_toolPath)));
+            if (_tool != null && !ToolIsDemo && _tool.Name != "") lines.Add("   " + _tool.Name);
+            return lines.ToArray();
+        }
+
+        /// <summary>
+        /// A box of text pinned to the bottom right of the plot area, whatever the zoom
+        /// </summary>
+        private class SetupLegend : Annotation
+        {
+            private const double Margin = 8;
+            private const double Padding = 5;
+            private readonly string[] _lines;
+
+            public SetupLegend(string[] lines)
+            {
+                _lines = lines;
+                Layer = AnnotationLayer.AboveSeries;
+            }
+
+            public override void Render(IRenderContext rc)
+            {
+                base.Render(rc);
+                string font = PlotModel.DefaultFont;
+                double size = PlotModel.DefaultFontSize;
+                var sizes = _lines.Select(l => rc.MeasureText(l, font, size)).ToArray();
+                double width = sizes.Max(s => s.Width) + 2 * Padding;
+                double lineHeight = sizes.Max(s => s.Height);
+                double height = lineHeight * _lines.Length + 2 * Padding;
+                var area = PlotModel.PlotArea;
+                var box = new OxyRect(area.Right - Margin - width, area.Bottom - Margin - height, width, height);
+                rc.DrawRectangle(box, OxyColor.FromAColor(200, OxyColors.White), OxyColors.LightGray, 1, EdgeRenderingMode.Automatic);
+                for (int i = 0; i < _lines.Length; i++)
+                    rc.DrawText(new ScreenPoint(box.Left + Padding, box.Top + Padding + i * lineHeight), _lines[i], OxyColors.Black,
+                        font, size, 400, 0, OxyPlot.HorizontalAlignment.Left, VerticalAlignment.Top);
+            }
         }
 
         private void ResetView()
