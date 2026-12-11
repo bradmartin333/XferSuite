@@ -565,7 +565,8 @@ namespace XferSuite.Apps.PrintSim
 
             if (_tool != null) AddTool();
             if (_recipe != null && _ShowRecipeSites) AddRecipeSites();
-            if (_ShowSetupLegend) _model.Annotations.Add(new SetupLegend(SetupLines()));
+            var setup = SetupLines();
+            if (_ShowSetupLegend && setup.Length > 0) _model.Annotations.Add(new SetupLegend(setup));
 
             _pickSeries.FillColor = Oxy(_SourceColor, PickAlpha());
             _printSeries.FillColor = Oxy(_TargetColor, 180);
@@ -589,20 +590,17 @@ namespace XferSuite.Apps.PrintSim
         }
 
         /// <summary>
-        /// The files the simulation is running, for the setup legend
+        /// The recipe file, map and tool the simulation is running, for the setup legend
         /// </summary>
         private string[] SetupLines()
         {
             var lines = new List<string>();
-            lines.Add(_recipe == null ? "Recipe: none"
-                : string.Format("Recipe: {0}", RecipeIsDemo ? "demo" : Path.GetFileName(_recipePath)));
-            if (_recipe != null && !RecipeIsDemo) lines.Add("   " + _recipe.Name);
-            lines.Add(_map == null ? "Map: none"
-                : string.Format("Map: {0}, {1} transfers{2}", MapIsDemo ? "demo" : Path.GetFileName(_mapPath), _map.Transfers.Length,
+            if (_recipe != null) lines.Add(RecipeIsDemo ? "Demo recipe" : Path.GetFileName(_recipePath));
+            if (_map != null)
+                lines.Add(string.Format("{0}, {1} transfers{2}", MapIsDemo ? "Demo map" : Path.GetFileName(_mapPath), _map.Transfers.Length,
                     _map.LoopCount > 1 ? " x " + _map.LoopCount + " loops" : ""));
-            lines.Add(_tool == null ? "Config: none"
-                : string.Format("Config: {0}", ToolIsDemo ? "demo" : Path.GetFileName(_toolPath)));
-            if (_tool != null && !ToolIsDemo && _tool.Name != "") lines.Add("   " + _tool.Name);
+            if (_tool != null)
+                lines.Add(_tool.Name != "" ? _tool.Name : ToolIsDemo ? "Demo tool" : Path.GetFileName(_toolPath));
             return lines.ToArray();
         }
 
