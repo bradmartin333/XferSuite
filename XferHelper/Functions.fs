@@ -1219,6 +1219,23 @@ module PrintSim =
                    let o = indexOffset g pitch index
                    yield vec (post.X - o.X) (post.Y - o.Y), index |]
 
+    /// Center of a source cluster's chiplets. Later indices pick at lower stage positions, so
+    /// it is past the index 1 pick position by half the chiplets each post steps over.
+    let clusterCenter (r: Recipe) (regionRow: int) (regionCol: int) (row: int) (col: int) =
+        let pitch = r.Source.ChipletPitch
+        let g = indexGrid r.Stamp.PostPitch pitch
+
+        let first =
+            pickPosition
+                r
+                { RegionRow = regionRow
+                  RegionCol = regionCol
+                  Row = row
+                  Col = col
+                  Index = 1 }
+
+        vec (first.X - float (g.Cols - 1) * pitch.X / 2.0) (first.Y - float (g.Rows - 1) * pitch.Y / 2.0)
+
     /// Clean sites that fit on the tape past the recipe's clean origin, and cleans per site
     type TapeLayout = { Sites: Grid; Indices: int }
 

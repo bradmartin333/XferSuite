@@ -283,6 +283,18 @@ let ``each chiplet of a cluster is under a post at the index that picks it`` () 
         Array.iter2 assertVec picked under
 
 [<Fact>]
+let ``a source cluster is centered on its chiplets`` () =
+    let chiplets = clusterChiplets recipe 2 1 3 2 |> Array.map fst
+    let middle values = (Array.min values + Array.max values) / 2.0
+
+    let expected =
+        vec (chiplets |> Array.map (fun c -> c.X) |> middle) (chiplets |> Array.map (fun c -> c.Y) |> middle)
+
+    assertVec expected (clusterCenter recipe 2 1 3 2)
+    // 2 by 2 chiplets per post, so half a chiplet past the first pick
+    assertVec (vec 94.95 157.975) (clusterCenter recipe 2 1 3 2)
+
+[<Fact>]
 let ``prints step by cluster, print and stamp post`` () =
     let p = { place 2 1 1 2 with StampRow = 2; StampCol = 3 }
     // Cluster pitch 30, print pitch 10, post pitch 0.2 x 0.1
