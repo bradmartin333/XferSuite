@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+## [4.12] - 2026-12-11
+
+### Added
+
+- Print Cycle Simulation replaces the XYZ Plotter on the main menu.
+- A Quality tab in Inline Positions replaces the Fingerprint and Angleprint windows and adds new features in the tab as well as the settings parameters.
+- Inline Positions reads the `Target_Score`, `Target_Contrast`, `Source_Score` and `Source_Contrast` columns when a file has them.
+- The print list shows each print's best-fit rotation (µrad) with a small picture.
+
+### Changed
+
+- Inlinepositions files open faster and are read by column name, so column order, extra columns and spaces in the header no longer matter. The "Invalid file" message lists any missing columns.
+- Plots draw faster on large files and files with many prints.
+- Updates now download the installer from the latest GitHub release and check its SHA-256 before running it.
+- The file version of `XferSuite.exe` now matches the app version.
+- Behind the scenes: unit tests, automatic version checks and releases in CI, a portable installer script, and code cleanup.
+
+### Removed
+
+- The XYZ Plotter and the 10Zone Cal Generator advanced tool.
+
+### Fixed
+
+- The update check no longer fails when many computers share a network, no longer freezes the app at startup or while downloading, and reads versions like `v5.0.1` correctly.
+- Inlinepositions files with bad rows, or still being written by the printer, now open with those rows skipped instead of crashing.
+- Opening a single-format Inlinepositions file no longer breaks how later files are read.
+- PASS, FAIL and NA are recognised however many spaces surround them.
+- Inline Positions filters now apply to the box, sigma and yield plots, and prints with 0% yield now show on the yield plot.
+- Inline Positions no longer crashes, or shows `NaN%`, when every position is filtered out.
+- The Camera viewer no longer leaks a frame when it is closed while a frame is still waiting to be shown.
+- Print vectors in the print plot are no longer drawn gray when every vector in a print has the same error, for example a print with a single vector.
+- Inline Positions position plots no longer come out with wrong axis ranges or stay blank when drawn before the window has a size.
+- Inline Positions histograms no longer slow down or freeze when a file has extreme outlier values, because the normal curve now uses a limited number of points.
+- Plots redraw after the window is maximized or snapped, "Save Plot" keeps the on-screen X:Y scale, and saving no longer leaks memory.
+- The Camera viewer no longer leaks memory with every frame, and reliably saves and restores its layout on every PC.
+- Unexpected errors show a short message and are logged to `%LOCALAPPDATA%\XferSuite\error.log`.

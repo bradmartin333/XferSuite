@@ -23,8 +23,6 @@ namespace XferSuite.AdvancedTools
             stampSEYR,
             [Description("Map Flip")]
             mapFlip,
-            [Description("10Zone Cal Generator")]
-            tenZoneCal,
             [Description("uTP Log Parser")]
             uTPlogParser,
             [Description("Swap AB Grid")]
@@ -59,9 +57,6 @@ namespace XferSuite.AdvancedTools
                         break;
                     case AdvancedForm.mapFlip:
                         ShowToolWindow<MapFlip>();
-                        break;
-                    case AdvancedForm.tenZoneCal:
-                        ShowToolWindow<CalGenerator>();
                         break;
                     case AdvancedForm.uTPlogParser:
                         ShowToolWindow<uTP.PrintLogParser>();
