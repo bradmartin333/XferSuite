@@ -1078,8 +1078,15 @@ namespace XferSuite.Apps.PrintSim
                 Width = Math.Max(1, plotView.Width),
                 Height = Math.Max(1, plotView.Height),
             };
-            using (var stream = File.Create(path))
-                exporter.Export(_model, stream);
+            try
+            {
+                using (var stream = File.Create(path))
+                    exporter.Export(_model, stream);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                MessageBox.Show(string.Format("Couldn't save {0}\n\n{1}", Path.GetFileName(path), ex.Message), "XferSuite");
+            }
         }
     }
 }
