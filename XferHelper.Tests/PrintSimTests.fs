@@ -1,0 +1,433 @@
+module XferHelper.Tests.PrintSimTests
+
+open System
+open System.Globalization
+open System.Threading
+open System.Xml.Linq
+open Xunit
+open XferHelper
+open XferHelper.PrintSim
+
+/// Recipe values that tests can override by element name
+let recipeValues =
+    [ "Name", "Test"
+      "RecipeAutoCleanEnable", "1"
+      "SourceR1C1XPosGlobal", "100"
+      "SourceR1C1YPosGlobal", "200"
+      "SourceAlpha", "0"
+      "SourceXRegions", "2"
+      "SourceYRegions", "2"
+      "SourceXRegionsPitch", "20"
+      "SourceYRegionsPitch", "30"
+      "SourceXClusters", "3"
+      "SourceYClusters", "3"
+      "SourceXClusterPitch", "5"
+      "SourceYClusterPitch", "6"
+      "SourceXChipletPitch", "0.1"
+      "SourceYChipletPitch", "0.05"
+      "TargetR1C1XPosGlobal", "300"
+      "TargetR1C1YPosGlobal", "250"
+      "TargetAlpha", "0"
+      "TargetXClusters", "4"
+      "TargetYClusters", "4"
+      "TargetXClusterPitch", "30"
+      "TargetYClusterPitch", "30"
+      "TargetXPrints", "2"
+      "TargetYPrints", "2"
+      "TargetXPrintPitch", "10"
+      "TargetYPrintPitch", "10"
+      "StampXPosts", "10"
+      "StampYPosts", "5"
+      "StampXPostPitch", "0.2"
+      "StampYPostPitch", "0.1"
+      "CleanXOrigin", "280"
+      "CleanYOrigin", "80"
+      "CleanXClusterPitch", "4"
+      "CleanYClusterPitch", "3"
+      "CleanXChipletPitch", "0.05"
+      "CleanYChipletPitch", "0.05"
+      "AutoCleanFreq", "1"
+      "CustomClean", "false"
+      "StartRecipeClean", "false" ]
+
+let private sections =
+    [ "Recipe", [ "Name"; "RecipeAutoCleanEnable" ]
+      "Source",
+      [ "SourceR1C1XPosGlobal"; "SourceR1C1YPosGlobal"; "SourceAlpha"
+        "SourceXRegions"; "SourceYRegions"; "SourceXRegionsPitch"; "SourceYRegionsPitch"
+        "SourceXClusters"; "SourceYClusters"; "SourceXClusterPitch"; "SourceYClusterPitch"
+        "SourceXChipletPitch"; "SourceYChipletPitch" ]
+      "Target",
+      [ "TargetR1C1XPosGlobal"; "TargetR1C1YPosGlobal"; "TargetAlpha"
+        "TargetXClusters"; "TargetYClusters"; "TargetXClusterPitch"; "TargetYClusterPitch"
+        "TargetXPrints"; "TargetYPrints"; "TargetXPrintPitch"; "TargetYPrintPitch" ]
+      "Stamp", [ "StampXPosts"; "StampYPosts"; "StampXPostPitch"; "StampYPostPitch" ]
+      "Clean",
+      [ "CleanXOrigin"; "CleanYOrigin"; "CleanXClusterPitch"; "CleanYClusterPitch"
+        "CleanXChipletPitch"; "CleanYChipletPitch"; "AutoCleanFreq"; "CustomClean"; "StartRecipeClean" ] ]
+
+/// An .xrec document with the default values, overridden by name. A value of null leaves the element out.
+let recipeDoc (overrides: (string * string) list) =
+    let values = Map.ofList (recipeValues @ overrides)
+
+    XDocument(
+        XElement(
+            XName.Get "ProcessParameters",
+            sections
+            |> List.map (fun (section, names) ->
+                XElement(
+                    XName.Get section,
+                    names
+                    |> List.filter (fun n -> not (isNull values.[n]))
+                    |> List.map (fun n -> XElement(XName.Get n, values.[n]))
+                )
+            )
+        )
+    )
+
+let recipeWith overrides = parseRecipe (recipeDoc overrides)
+let recipe = recipeWith []
+
+let tool: Tool =
+    { Name = "Test tool"
+      SourceWafer = vec 140.0 300.0
+      TargetWafer = vec 360.0 300.0
+      SourceDiameter = 150.0
+      TargetDiameter = 150.0
+      StageRange = vec 500.0 500.0
+      TapeOrigin = vec 280.0 80.0
+      TapeSize = vec 6.0 1.0 }
+
+let pick rr rc r c i : Pick =
+    { RegionRow = rr
+      RegionCol = rc
+      Row = r
+      Col = c
+      Index = i }
+
+let place rr rc r c : Place =
+    { RegionRow = rr
+      RegionCol = rc
+      Row = r
+      Col = c
+      StampRow = 1
+      StampCol = 1 }
+
+let transfer id clean : Transfer =
+    { Id = id
+      Pick = pick 1 1 1 1 1
+      Place = place 1 1 1 1
+      Clean = clean }
+
+let mapOf transfers loops = { Transfers = transfers; LoopCount = loops }
+
+let assertVec (expected: Vec) (actual: Vec) =
+    Assert.Equal(expected.X, actual.X, 9)
+    Assert.Equal(expected.Y, actual.Y, 9)
+
+[<Fact>]
+let ``reads recipe numbers the same whatever the regional settings`` () =
+    let culture = Thread.CurrentThread.CurrentCulture
+
+    try
+        Thread.CurrentThread.CurrentCulture <- CultureInfo("de-DE")
+        let r = recipeWith [ "SourceXChipletPitch", "0.125" ]
+        Assert.Equal(0.125, r.Source.ChipletPitch.X)
+    finally
+        Thread.CurrentThread.CurrentCulture <- culture
+
+[<Fact>]
+let ``reads True and 1 as on`` () =
+    let r = recipeWith [ "RecipeAutoCleanEnable", "True"; "CustomClean", "1" ]
+    Assert.True r.AutoClean
+    Assert.True r.Clean.Custom
+    Assert.False (recipeWith [ "RecipeAutoCleanEnable", "0" ]).AutoClean
+
+[<Fact>]
+let ``a missing recipe value is named in the error`` () =
+    let ex =
+        Assert.ThrowsAny<exn>(fun () -> recipeWith [ "StampXPosts", null ] |> ignore)
+
+    Assert.Contains("StampXPosts", ex.Message)
+
+[<Fact>]
+let ``old recipes without clean settings still load`` () =
+    let r =
+        recipeWith [ "AutoCleanFreq", null
+                     "CleanXChipletPitch", null
+                     "StartRecipeClean", null ]
+
+    Assert.Equal(1, r.Clean.Frequency)
+    Assert.Equal(r.Source.ChipletPitch, r.Clean.ChipletPitch)
+    Assert.False r.Clean.StartWithClean
+
+[<Fact>]
+let ``other XML files are not recipes`` () =
+    let ex =
+        Assert.ThrowsAny<exn>(fun () -> parseRecipe (XDocument.Parse "<config />") |> ignore)
+
+    Assert.Equal("Not an XferPrint recipe", ex.Message)
+
+[<Fact>]
+let ``reads the tool layout from the config file`` () =
+    let doc =
+        XDocument.Parse
+            "<config><Printer>P1</Printer><SourceWaferOriginX>1</SourceWaferOriginX><SourceWaferOriginY>2</SourceWaferOriginY>\
+             <TargetWaferOriginX>3</TargetWaferOriginX><TargetWaferOriginY>4</TargetWaferOriginY>\
+             <SourceWaferSize>100</SourceWaferSize><TargetWaferSize>150</TargetWaferSize>\
+             <MaxStageRangeX>500</MaxStageRangeX><MaxStageRangeY>450</MaxStageRangeY>\
+             <CleanTapeOriginX>300</CleanTapeOriginX><CleanTapeOriginY>85</CleanTapeOriginY>\
+             <CleanTapeZoneLength>70</CleanTapeZoneLength><CleanTapeZoneWidth>60</CleanTapeZoneWidth></config>"
+
+    let t = parseTool doc
+    Assert.Equal("P1", t.Name)
+    assertVec (vec 3.0 4.0) t.TargetWafer
+    assertVec (vec 500.0 450.0) t.StageRange
+    assertVec (vec 70.0 60.0) t.TapeSize
+
+[<Fact>]
+let ``R1C1 index 1 is the recipe's R1C1 position`` () =
+    assertVec (vec 100.0 200.0) (pickPosition recipe (pick 1 1 1 1 1))
+    assertVec (vec 300.0 250.0) (printPosition recipe (place 1 1 1 1))
+
+[<Fact>]
+let ``regions and clusters move the stage back by their pitch`` () =
+    // Region pitch 20 x 30, cluster pitch 5 x 6
+    assertVec (vec (100.0 - 20.0 - 10.0) (200.0 - 30.0 - 12.0)) (pickPosition recipe (pick 2 2 3 3 1))
+
+[<Fact>]
+let ``pick indices fill a post pitch along X then Y`` () =
+    // A 0.2 x 0.1 post pitch holds 2 x 2 chiplets of 0.1 x 0.05
+    assertVec (vec 99.9 200.0) (pickPosition recipe (pick 1 1 1 1 2))
+    assertVec (vec 100.0 199.95) (pickPosition recipe (pick 1 1 1 1 3))
+    assertVec (vec 99.9 199.95) (pickPosition recipe (pick 1 1 1 1 4))
+
+[<Fact>]
+let ``alpha rotates the offset from R1C1 in degrees`` () =
+    let r = recipeWith [ "SourceAlpha", "90" ]
+    // Column 2 is 5 mm along X; turned 90 degrees it is 5 mm along Y
+    assertVec (vec 100.0 195.0) (pickPosition r (pick 1 1 1 2 1))
+
+[<Fact>]
+let ``prints step by cluster, print and stamp post`` () =
+    let p = { place 2 1 1 2 with StampRow = 2; StampCol = 3 }
+    // Cluster pitch 30, print pitch 10, post pitch 0.2 x 0.1
+    assertVec (vec (300.0 - 10.0 - 0.4) (250.0 - 30.0 - 0.1)) (printPosition recipe p)
+
+[<Fact>]
+let ``clean sites are a stamp apart unless the recipe uses custom clean`` () =
+    let site: CleanSite = { Row = 2; Col = 2; Index = 1 }
+    // A 10 x 5 stamp of 0.2 x 0.1 posts is 2 x 0.5 mm
+    assertVec (vec 278.0 79.5) (cleanPosition recipe site)
+    // Custom clean uses the 4 x 3 clean cluster pitch
+    assertVec (vec 276.0 77.0) (cleanPosition (recipeWith [ "CustomClean", "true" ]) site)
+
+[<Fact>]
+let ``the tape layout fits whole stamps past the clean origin`` () =
+    // A 6 x 1 mm zone holds 3 x 2 stamps of 2 x 0.5 mm, with 4 chiplets under each post
+    match tapeLayout recipe tool with
+    | Ok l ->
+        Assert.Equal({ Cols = 3; Rows = 2 }, l.Sites)
+        Assert.Equal(4, l.Indices)
+        Assert.Equal(24, tapeCapacity l)
+    | Error e -> failwith e
+
+[<Fact>]
+let ``a clean origin that leaves no room for the stamp is explained`` () =
+    match tapeLayout (recipeWith [ "CleanYOrigin", "79.4" ]) tool with
+    | Ok _ -> failwith "Expected no room"
+    | Error e -> Assert.Contains("CleanYOrigin", e)
+
+[<Fact>]
+let ``auto cleans use each index, then each row, then each column, then start over`` () =
+    let layout =
+        { Sites = { Cols = 2; Rows = 2 }
+          Indices = 2 }
+
+    let sites =
+        [ 0..8 ]
+        |> List.map (autoCleanSite layout)
+        |> List.map (fun c -> c.Row, c.Col, c.Index)
+
+    Assert.Equal<(int * int * int) list>(
+        [ 1, 1, 1; 1, 1, 2; 2, 1, 1; 2, 1, 2; 1, 2, 1; 1, 2, 2; 2, 2, 1; 2, 2, 2; 1, 1, 1 ],
+        sites
+    )
+
+let xmap =
+    """<TransferMap>
+  <Transfers>
+    <Transfer UniqueID="7">
+      <Pick WaferID="S1" RegionRow="1" RegionColumn="2" Row="3" Column="1" Index="4" />
+      <Print WaferID="T1" RegionRow="2" RegionColumn="1" Row="1" Column="2" />
+    </Transfer>
+    <Transfer UniqueID="8">
+      <Pick WaferID="S1" RegionRow="1" RegionColumn="2" Row="3" Column="1" Index="5" />
+      <Print WaferID="T1" RegionRow="2" RegionColumn="1" Row="2" Column="2" StampRow="3" StampColumn="4" />
+      <Clean Row="1" Column="2" Index="3" />
+    </Transfer>
+  </Transfers>
+  <TransferMapCleanType>Auto</TransferMapCleanType>
+  <LoopCount>3</LoopCount>
+</TransferMap>"""
+
+[<Fact>]
+let ``reads transfers from an xmap by attribute name`` () =
+    let m = parseMapXml (XDocument.Parse xmap)
+    Assert.Equal(3, m.LoopCount)
+    Assert.Equal(2, m.Transfers.Length)
+    let t = m.Transfers.[0]
+    Assert.Equal(7, t.Id)
+    Assert.Equal(pick 1 2 3 1 4, t.Pick)
+    Assert.Equal(place 2 1 1 2, t.Place)
+    Assert.Equal(None, t.Clean)
+    let t2 = m.Transfers.[1]
+    Assert.Equal((3, 4), (t2.Place.StampRow, t2.Place.StampCol))
+    Assert.Equal(Some { Row = 1; Col = 2; Index = 3 }, t2.Clean)
+
+[<Fact>]
+let ``an xmap without a loop count runs once`` () =
+    let m =
+        parseMapXml (XDocument.Parse "<TransferMap><Transfers /></TransferMap>")
+
+    Assert.Equal(1, m.LoopCount)
+
+[<Fact>]
+let ``reads a cycle file with the current header`` () =
+    let m =
+        parseMapCsv [| "UniqueID, Pick.WaferID, Pick.RegionRow, Pick.RegionColumn, Pick.Row, Pick.Column, Pick.Index, Place.WaferID, Place.RegionRow, Place.RegionColumn, Place.Row, Place.Column"
+                       "1,,1,1,1,1,1,,1,1,1,1"
+                       ""
+                       "2, S1, 1, 2, 3, 1, 4, T1, 2, 1, 1, 2" |]
+
+    Assert.Equal(2, m.Transfers.Length)
+    Assert.Equal(pick 1 2 3 1 4, m.Transfers.[1].Pick)
+    Assert.Equal(place 2 1 1 2, m.Transfers.[1].Place)
+    Assert.Equal(None, m.Transfers.[1].Clean)
+
+[<Fact>]
+let ``reads clean sites and stamp posts from a cycle file`` () =
+    let m =
+        parseMapCsv [| "UniqueID, Pick.WaferID, Pick.RegionRow, Pick.RegionColumn, Pick.Row, Pick.Column, Pick.Index, Place.WaferID, Place.RegionRow, Place.RegionColumn, Place.Row, Place.Column, Stamp.Row, Stamp.Column, Clean.Row, Clean.Column, Clean.Index"
+                       "5, S1, 1, 1, 1, 1, 2, T1, 1, 1, 2, 1, 3, 4, 1, 2, 3" |]
+
+    let t = m.Transfers.[0]
+    Assert.Equal(5, t.Id)
+    Assert.Equal((3, 4), (t.Place.StampRow, t.Place.StampCol))
+    Assert.Equal(Some { Row = 1; Col = 2; Index = 3 }, t.Clean)
+
+[<Fact>]
+let ``reads a legacy cycle file and numbers its transfers`` () =
+    let m =
+        parseMapCsv [| "srr,src,sr,sc,si,trr,trc,tr,tc,cr,cc,ci"
+                       "1,2,3,1,4,2,1,1,2,1,2,3" |]
+
+    let t = m.Transfers.[0]
+    Assert.Equal(1, t.Id)
+    Assert.Equal(pick 1 2 3 1 4, t.Pick)
+    Assert.Equal(place 2 1 1 2, t.Place)
+    Assert.Equal(Some { Row = 1; Col = 2; Index = 3 }, t.Clean)
+
+[<Fact>]
+let ``a metrology cycle file is not a transfer map`` () =
+    let ex =
+        Assert.ThrowsAny<exn>(fun () -> parseMapCsv [| "trr,trc,tr,tc"; "1,1,1,1" |] |> ignore)
+
+    Assert.StartsWith("Not a transfer map", ex.Message)
+
+[<Fact>]
+let ``a bad cycle file value is reported with its line`` () =
+    let ex =
+        Assert.ThrowsAny<exn>(fun () ->
+            parseMapCsv [| "srr,src,sr,sc,si,trr,trc,tr,tc"
+                           "1,1,1,1,1,1,1,1,1"
+                           "1,1,x,1,1,1,1,1,1" |]
+            |> ignore)
+
+    Assert.Contains("Line 3", ex.Message)
+
+[<Fact>]
+let ``a run repeats the map for each loop`` () =
+    let steps, _ =
+        simulate recipe (Some tool) (mapOf [| transfer 1 None; transfer 2 None |] 3)
+
+    Assert.Equal(6, steps.Length)
+    Assert.Equal<int list>([ 1; 2; 1; 2; 1; 2 ], steps |> Array.map (fun s -> s.Transfer.Id) |> Array.toList)
+    Assert.Equal<int list>([ 1..6 ], steps |> Array.map (fun s -> s.Number) |> Array.toList)
+
+[<Fact>]
+let ``a clean site in the map is used as is`` () =
+    let site = { Row = 2; Col = 1; Index = 1 }
+    let steps, warnings = simulate recipe None (mapOf [| transfer 1 (Some site) |] 1)
+    Assert.Empty warnings
+    Assert.Equal(Some(site, cleanPosition recipe site), steps.[0].Clean)
+
+[<Fact>]
+let ``auto cleans move to a new site every AutoCleanFreq prints`` () =
+    let r = recipeWith [ "AutoCleanFreq", "2" ]
+
+    let steps, _ =
+        simulate r (Some tool) (mapOf (Array.init 5 (fun i -> transfer (i + 1) None)) 1)
+
+    let indices =
+        steps
+        |> Array.map (fun s -> (fst s.Clean.Value).Index)
+        |> Array.toList
+
+    Assert.Equal<int list>([ 1; 1; 2; 2; 3 ], indices)
+
+[<Fact>]
+let ``a clean at the start of the recipe uses the first site`` () =
+    let r = recipeWith [ "StartRecipeClean", "true" ]
+    let steps, _ = simulate r (Some tool) (mapOf [| transfer 1 None |] 1)
+    Assert.Equal(2, (fst steps.[0].Clean.Value).Index)
+
+[<Fact>]
+let ``the tape is indexed when every clean site has been used`` () =
+    // The test tape holds 24 cleans
+    let steps, _ =
+        simulate recipe (Some tool) (mapOf (Array.init 50 (fun i -> transfer (i + 1) None)) 1)
+
+    let indexed =
+        steps
+        |> Array.filter (fun s -> s.TapeIndexed)
+        |> Array.map (fun s -> s.Number)
+        |> Array.toList
+
+    Assert.Equal<int list>([ 25; 49 ], indexed)
+    Assert.Equal(Some { Row = 1; Col = 1; Index = 1 }, steps.[24].Clean |> Option.map fst)
+
+[<Fact>]
+let ``no auto cleans when the recipe turns them off`` () =
+    let r = recipeWith [ "RecipeAutoCleanEnable", "0" ]
+    let steps, warnings = simulate r (Some tool) (mapOf [| transfer 1 None |] 1)
+    Assert.Empty warnings
+    Assert.Equal(None, steps.[0].Clean)
+
+[<Fact>]
+let ``auto cleans need the tool config`` () =
+    let steps, warnings = simulate recipe None (mapOf [| transfer 1 None |] 1)
+    Assert.Equal(None, steps.[0].Clean)
+    Assert.Single warnings |> ignore
+
+[<Fact>]
+let ``map coordinates the recipe doesn't have are flagged`` () =
+    let t =
+        { transfer 1 None with
+            Pick = pick 3 1 1 1 5
+            Place = place 1 1 1 3 }
+
+    let steps, _ = simulate recipe None (mapOf [| t |] 1)
+
+    Assert.Equal<string list>(
+        [ "Pick region row 3 is outside 1 to 2"
+          "Pick index 5 is outside 1 to 4"
+          "Print column 3 is outside 1 to 2" ],
+        steps.[0].Warnings
+    )
+
+[<Fact>]
+let ``positions off the stage are flagged`` () =
+    let r = recipeWith [ "TargetR1C1XPosGlobal", "600" ]
+    let steps, _ = simulate r (Some tool) (mapOf [| transfer 1 None |] 1)
+    Assert.Contains(steps.[0].Warnings, fun w -> w.StartsWith "Print position 600.000")
