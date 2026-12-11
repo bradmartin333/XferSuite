@@ -497,7 +497,8 @@ namespace XferSuite.Apps.PrintSim
             parts.Add(_tool == null ? "No tool config" : "Tool " + _tool.Name + (ToolIsDemo ? " (demo)" : ""));
             lblFiles.Text = string.Join("   |   ", parts);
             lblFiles.ToolTipText = string.Join("\n", new[] { _recipePath, _mapPath, _toolPath }.Where(p => p != null));
-            Text = _recipe == null ? "Print Cycle Simulation" : "Print Cycle Simulation - " + _recipe.Name;
+            Text = _recipe == null ? "Print Cycle Simulation"
+                : "Print Cycle Simulation - " + (RecipeIsDemo ? _recipe.Name : Path.GetFileName(_recipePath));
         }
 
         private void UpdateWarningText()
