@@ -910,12 +910,14 @@ module PrintSim =
     /// Reads the tool layout from the XML of XferPrintConfig.xml
     let parseTool (doc: XDocument) : Tool =
         let c = root doc "config" "an XferPrint config file"
+        // Some configs don't give each wafer's size, only the chuck leveling wafer's
+        let waferSize = numOr 150.0 c "ChuckLevelWaferDiameter"
 
         { Name = optionalElement c "Printer" |> Option.defaultValue ""
           SourceWafer = vecOf c "SourceWaferOriginX" "SourceWaferOriginY"
           TargetWafer = vecOf c "TargetWaferOriginX" "TargetWaferOriginY"
-          SourceDiameter = num c "SourceWaferSize"
-          TargetDiameter = num c "TargetWaferSize"
+          SourceDiameter = numOr waferSize c "SourceWaferSize"
+          TargetDiameter = numOr waferSize c "TargetWaferSize"
           StageRange = vecOf c "MaxStageRangeX" "MaxStageRangeY"
           TapeOrigin = vecOf c "CleanTapeOriginX" "CleanTapeOriginY"
           TapeSize = vecOf c "CleanTapeZoneLength" "CleanTapeZoneWidth" }

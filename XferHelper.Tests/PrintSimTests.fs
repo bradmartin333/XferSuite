@@ -186,6 +186,24 @@ let ``reads the tool layout from the config file`` () =
     assertVec (vec 70.0 60.0) t.TapeSize
 
 [<Fact>]
+let ``a config without wafer sizes uses the chuck leveling wafer`` () =
+    let config (extra: string) =
+        XDocument.Parse(
+            "<config><SourceWaferOriginX>1</SourceWaferOriginX><SourceWaferOriginY>2</SourceWaferOriginY>\
+             <TargetWaferOriginX>3</TargetWaferOriginX><TargetWaferOriginY>4</TargetWaferOriginY>\
+             <MaxStageRangeX>500</MaxStageRangeX><MaxStageRangeY>450</MaxStageRangeY>\
+             <CleanTapeOriginX>300</CleanTapeOriginX><CleanTapeOriginY>85</CleanTapeOriginY>\
+             <CleanTapeZoneLength>70</CleanTapeZoneLength><CleanTapeZoneWidth>60</CleanTapeZoneWidth>"
+            + extra
+            + "</config>"
+        )
+
+    let t = parseTool (config "<ChuckLevelWaferDiameter>200</ChuckLevelWaferDiameter>")
+    Assert.Equal(200.0, t.SourceDiameter)
+    Assert.Equal(200.0, t.TargetDiameter)
+    Assert.Equal(150.0, (parseTool (config "")).SourceDiameter)
+
+[<Fact>]
 let ``R1C1 index 1 is the recipe's R1C1 position`` () =
     assertVec (vec 100.0 200.0) (pickPosition recipe (pick 1 1 1 1 1))
     assertVec (vec 300.0 250.0) (printPosition recipe (place 1 1 1 1))
