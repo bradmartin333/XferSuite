@@ -1226,10 +1226,14 @@ namespace XferSuite.Apps.PrintSim
             {
                 // The plot has no background of its own, which saves as transparent
                 _model.Background = OxyColors.White;
-                using (var stream = File.Create(path))
+                // The file is only written once the image is made, so a failed export leaves nothing behind
+                using (var stream = new MemoryStream())
+                {
                     exporter.Export(_model, stream);
+                    File.WriteAllBytes(path, stream.ToArray());
+                }
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            catch (Exception ex)
             {
                 MessageBox.Show(string.Format("Couldn't save {0}\n\n{1}", Path.GetFileName(path), ex.Message), "XferSuite");
             }
