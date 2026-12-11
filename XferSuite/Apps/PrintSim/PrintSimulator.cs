@@ -238,7 +238,6 @@ namespace XferSuite.Apps.PrintSim
         /// The ID column is hidden when every print's number is its transfer ID
         /// </summary>
         private bool _hideId;
-        private Font _boldFont;
 
         private readonly PlotModel _model = new PlotModel();
         private readonly LinearAxis _xAxis = new LinearAxis
@@ -315,7 +314,6 @@ namespace XferSuite.Apps.PrintSim
         {
             playTimer.Stop();
             detailTimer.Stop();
-            _boldFont?.Dispose();
         }
 
         #region Files
@@ -961,7 +959,7 @@ namespace XferSuite.Apps.PrintSim
                 print += string.Format(" post {0},{1}", t.Place.StampRow, t.Place.StampCol);
             bool warned = !step.Warnings.IsEmpty;
 
-            var item = new ListViewItem(new[]
+            e.Item = new ListViewItem(new[]
             {
                 step.Number.ToString(),
                 t.Id.ToString(),
@@ -973,24 +971,10 @@ namespace XferSuite.Apps.PrintSim
                 ToolTipText = (warned ? string.Join("\n", step.Warnings) + "\n\n" : "")
                     + string.Format("Pick at {0:0.###}, {1:0.###}\nPrint at {2:0.###}, {3:0.###}{4}",
                         step.Pick.X, step.Pick.Y, step.Print.X, step.Print.Y,
-                        step.Clean == null ? "" : string.Format("\nClean at {0:0.###}, {1:0.###}", step.Clean.Value.Item2.X, step.Clean.Value.Item2.Y))
-                    + (step.TapeIndexed ? "\nThe cleaning tape is indexed before this clean" : ""),
+                        step.Clean == null ? "" : string.Format("\nClean at {0:0.###}, {1:0.###}", step.Clean.Value.Item2.X, step.Clean.Value.Item2.Y)),
                 BackColor = warned ? Color.MistyRose : SystemColors.Window,
                 ForeColor = warned ? Color.Firebrick : SystemColors.WindowText,
             };
-            if (step.TapeIndexed)
-            {
-                // The clean is bold where the tape is indexed, so each cell needs its own colors
-                item.UseItemStyleForSubItems = false;
-                foreach (ListViewItem.ListViewSubItem sub in item.SubItems)
-                {
-                    sub.BackColor = item.BackColor;
-                    sub.ForeColor = item.ForeColor;
-                }
-                if (_boldFont == null) _boldFont = new Font(listView.Font, FontStyle.Bold);
-                item.SubItems[colClean.Index].Font = _boldFont;
-            }
-            e.Item = item;
         }
 
         private void ListView_SelectedIndexChanged(object sender, EventArgs e)
