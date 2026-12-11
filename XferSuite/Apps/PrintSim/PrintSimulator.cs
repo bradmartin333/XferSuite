@@ -368,11 +368,25 @@ namespace XferSuite.Apps.PrintSim
                 ShowLoadError("recipe", path, ex);
                 return;
             }
-            // The demo map and tool don't go with a real recipe
-            if (MapIsDemo) _map = null;
-            if (ToolIsDemo && File.Exists(DefaultToolPath)) LoadTool(DefaultToolPath, false);
+            LeaveDemo();
             Simulate();
             if (_map == null) OpenMap();
+        }
+
+        /// <summary>
+        /// Drops whatever is left of the demo once a real recipe or map is open, since the demo
+        /// files don't go with real ones. The tool becomes the PC's XferPrint config if it has
+        /// one, or none, so real positions aren't checked against the demo tool.
+        /// </summary>
+        private void LeaveDemo()
+        {
+            if (RecipeIsDemo) _recipe = null;
+            if (MapIsDemo) _map = null;
+            if (ToolIsDemo)
+            {
+                _tool = null;
+                if (File.Exists(DefaultToolPath)) LoadTool(DefaultToolPath, false);
+            }
         }
 
         private void LoadMap(string path)
@@ -387,7 +401,9 @@ namespace XferSuite.Apps.PrintSim
                 ShowLoadError("transfer map", path, ex);
                 return;
             }
+            LeaveDemo();
             Simulate();
+            if (_recipe == null) OpenRecipe();
         }
 
         private void LoadTool(string path, bool simulate)
@@ -417,11 +433,13 @@ namespace XferSuite.Apps.PrintSim
             if (path != null) LoadMap(path);
         }
 
-        private void BtnOpenRecipe_Click(object sender, EventArgs e)
+        private void OpenRecipe()
         {
             string path = MainMenu.OpenFile("Open a XferPrint recipe", "xrec file (*.xrec)|*.xrec");
             if (path != null) LoadRecipe(path);
         }
+
+        private void BtnOpenRecipe_Click(object sender, EventArgs e) => OpenRecipe();
 
         private void BtnOpenMap_Click(object sender, EventArgs e) => OpenMap();
 
@@ -758,7 +776,7 @@ namespace XferSuite.Apps.PrintSim
             }
 
             lblProgress.Text = _steps.Length == 0
-                ? (_map == null ? "Open a transfer map" : "No prints")
+                ? (_recipe == null ? "Open a recipe" : _map == null ? "Open a transfer map" : "No prints")
                 : string.Format("{0} / {1} prints", _done, _steps.Length);
             UpdateWarningText();
             UpdateChiplets();
