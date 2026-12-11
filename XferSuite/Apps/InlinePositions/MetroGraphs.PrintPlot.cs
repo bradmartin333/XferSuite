@@ -620,7 +620,8 @@ namespace XferSuite.Apps.InlinePositions
         /// <summary>A vector's color by its error, relative to the smallest and largest in its print</summary>
         private static OxyColor ErrorColor(double error, double min, double max)
         {
-            Color color = Lux2Color((error - max) / (max - min));
+            // When every error is the same there is no range to scale by, so use the middle of the color scale
+            Color color = Lux2Color(max > min ? (error - max) / (max - min) : 0.5);
             return OxyColor.FromRgb(color.R, color.G, color.B);
         }
 
