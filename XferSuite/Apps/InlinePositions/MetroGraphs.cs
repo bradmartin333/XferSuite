@@ -279,7 +279,8 @@ namespace XferSuite.Apps.InlinePositions
                 Title = "Y Position (mm)"
             };
 
-            double plotAspectRatio = (double)view.Width / view.Height;
+            // A view that isn't laid out yet has no size, so use a square plot instead of dividing by zero
+            double plotAspectRatio = view.Width > 0 && view.Height > 0 ? (double)view.Width / view.Height : 1;
             double dataAspectRatio = (xMax - xMin) / (yMax - yMin);
 
             if (dataAspectRatio > plotAspectRatio)
