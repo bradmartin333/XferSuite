@@ -9,18 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Print Cycle Simulation replaces the XYZ Plotter on the main menu.
-- A Quality tab in Inline Positions replaces the Fingerprint and Angleprint windows. One plot switches between Vectors, Angle and the score and contrast columns, shows only the data left after the filters, and zooms to the prints picked in the print list. Its settings are in the Inline Positions settings, starting with "Print".
-- Inline Positions reads the `Target_Score`, `Target_Contrast`, `Source_Score` and `Source_Contrast` columns when a file has them, and can filter on them as `TScore`, `TContrast`, `SScore` and `SContrast`.
-- The print list shows each print's best-fit rotation (µrad) with a small picture, and "Copy Stats" copies every print's stats, including its scale and residual 3σ.
-- The "Print Color By Entropy" setting colors each print from 0 (values all alike) to 1 (spread evenly), on a scale that compares fairly across prints. Prints with fewer than 2 values are gray.
-- "Print Remove Fitted Transform" removes each print's best-fit shift, rotation and scale, so the plot, pass/fail and entropy show only the error left over.
+- A Quality tab in Inline Positions replaces the Fingerprint and Angleprint windows and adds new features in the tab as well as the settings parameters.
+- Inline Positions reads the `Target_Score`, `Target_Contrast`, `Source_Score` and `Source_Contrast` columns when a file has them.
+- The print list shows each print's best-fit rotation (µrad) with a small picture.
 
 ### Changed
 
-- The Print Cycle Simulation button on the main menu has a new icon: a circle that dissolves from solid black into a grid of chiplets.
-- "Print Remove Median Error" is now on by default, and "Print Vector Magnitude" defaults to 1500 (was 200).
-- The Fingerprint entropy settings are replaced by the "Print Color By Entropy" setting for the Quality plot.
-- Clicking empty space or the only selected print clears the print list selection, and all prints are plotted again.
 - Inlinepositions files open faster and are read by column name, so column order, extra columns and spaces in the header no longer matter. The "Invalid file" message lists any missing columns.
 - Plots draw faster on large files and files with many prints.
 - Updates now download the installer from the latest GitHub release and check its SHA-256 before running it.
@@ -40,7 +34,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Inline Positions filters now apply to the box, sigma and yield plots, and prints with 0% yield now show on the yield plot.
 - Inline Positions no longer crashes, or shows `NaN%`, when every position is filtered out.
 - Plots redraw after the window is maximized or snapped, "Save Plot" keeps the on-screen X:Y scale, and saving no longer leaks memory.
-- With "Print Remove Median Error" on, a position with no error value no longer empties the Quality plot and print stats.
-- The print list no longer flickers when prints are selected.
-- The Camera viewer no longer leaks memory with every frame, and reliably saves and restores its layout on every PC, even with the camera unplugged, a monitor disconnected or a damaged layout file from an older version.
+- The Camera viewer no longer leaks memory with every frame, and reliably saves and restores its layout on every PC.
 - Unexpected errors show a short message and are logged to `%LOCALAPPDATA%\XferSuite\error.log`.
