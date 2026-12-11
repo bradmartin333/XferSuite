@@ -44,14 +44,18 @@ namespace XferSuite
                     Application.Exit();
                     return;
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
+                    string reason = ex is InvalidDataException
+                        ? "The downloaded installer did not match its published SHA-256 checksum, so it was not run."
+                        : "The installer could not be downloaded.";
+                    MessageBox.Show($"{reason} The releases page will open so you can download the update yourself.", "XferSuite Update");
                     // Opening the page can fail too, such as with no default browser. It must not
                     // stop the check below, which lets the button be clicked again.
                     try { System.Diagnostics.Process.Start(ReleasesUrl); }
                     catch (Exception)
                     {
-                        MessageBox.Show($"The update could not be downloaded. Download it from {ReleasesUrl}", "XferSuite");
+                        MessageBox.Show($"The page could not be opened. Download the update from {ReleasesUrl}", "XferSuite Update");
                     }
                 }
             }
