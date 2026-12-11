@@ -34,6 +34,7 @@
             this.btnOpenRecipe = new System.Windows.Forms.ToolStripButton();
             this.btnOpenMap = new System.Windows.Forms.ToolStripButton();
             this.btnOpenTool = new System.Windows.Forms.ToolStripButton();
+            this.btnOpenDemo = new System.Windows.Forms.ToolStripButton();
             this.sepFiles = new System.Windows.Forms.ToolStripSeparator();
             this.btnFirst = new System.Windows.Forms.ToolStripButton();
             this.btnBack = new System.Windows.Forms.ToolStripButton();
@@ -51,12 +52,12 @@
             this.colPick = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
             this.colPrint = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
             this.colClean = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
-            this.colWarnings = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
             this.statusStrip = new System.Windows.Forms.StatusStrip();
             this.lblProgress = new System.Windows.Forms.ToolStripStatusLabel();
             this.lblFiles = new System.Windows.Forms.ToolStripStatusLabel();
             this.lblWarnings = new System.Windows.Forms.ToolStripStatusLabel();
             this.playTimer = new System.Windows.Forms.Timer(this.components);
+            this.detailTimer = new System.Windows.Forms.Timer(this.components);
             this.toolStrip.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.trackBar)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.splitContainer)).BeginInit();
@@ -73,6 +74,7 @@
             this.btnOpenRecipe,
             this.btnOpenMap,
             this.btnOpenTool,
+            this.btnOpenDemo,
             this.sepFiles,
             this.btnFirst,
             this.btnBack,
@@ -84,7 +86,7 @@
             this.toolStrip.Location = new System.Drawing.Point(0, 0);
             this.toolStrip.Name = "toolStrip";
             this.toolStrip.Padding = new System.Windows.Forms.Padding(4, 2, 4, 2);
-            this.toolStrip.Size = new System.Drawing.Size(1084, 27);
+            this.toolStrip.Size = new System.Drawing.Size(1184, 27);
             this.toolStrip.TabIndex = 0;
             //
             // btnOpenRecipe
@@ -113,6 +115,15 @@
             this.btnOpenTool.Text = "Open Config";
             this.btnOpenTool.ToolTipText = "Open the tool\'s XferPrintConfig.xml for the wafers, stage and cleaning tape";
             this.btnOpenTool.Click += new System.EventHandler(this.BtnOpenTool_Click);
+            //
+            // btnOpenDemo
+            //
+            this.btnOpenDemo.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Text;
+            this.btnOpenDemo.Name = "btnOpenDemo";
+            this.btnOpenDemo.Size = new System.Drawing.Size(40, 20);
+            this.btnOpenDemo.Text = "Demo";
+            this.btnOpenDemo.ToolTipText = "Go back to the demo recipe, map and tool";
+            this.btnOpenDemo.Click += new System.EventHandler(this.BtnOpenDemo_Click);
             //
             // sepFiles
             //
@@ -185,7 +196,7 @@
             this.trackBar.Location = new System.Drawing.Point(0, 27);
             this.trackBar.Maximum = 0;
             this.trackBar.Name = "trackBar";
-            this.trackBar.Size = new System.Drawing.Size(1084, 28);
+            this.trackBar.Size = new System.Drawing.Size(1184, 28);
             this.trackBar.TabIndex = 1;
             this.trackBar.TabStop = false;
             this.trackBar.TickStyle = System.Windows.Forms.TickStyle.None;
@@ -205,8 +216,8 @@
             // splitContainer.Panel2
             //
             this.splitContainer.Panel2.Controls.Add(this.listView);
-            this.splitContainer.Size = new System.Drawing.Size(1084, 584);
-            this.splitContainer.SplitterDistance = 700;
+            this.splitContainer.Size = new System.Drawing.Size(1184, 634);
+            this.splitContainer.SplitterDistance = 820;
             this.splitContainer.TabIndex = 2;
             //
             // plotView
@@ -216,7 +227,7 @@
             this.plotView.Location = new System.Drawing.Point(0, 0);
             this.plotView.Name = "plotView";
             this.plotView.PanCursor = System.Windows.Forms.Cursors.Hand;
-            this.plotView.Size = new System.Drawing.Size(700, 584);
+            this.plotView.Size = new System.Drawing.Size(820, 634);
             this.plotView.TabIndex = 0;
             this.plotView.ZoomHorizontalCursor = System.Windows.Forms.Cursors.SizeWE;
             this.plotView.ZoomRectangleCursor = System.Windows.Forms.Cursors.SizeNWSE;
@@ -229,8 +240,7 @@
             this.colId,
             this.colPick,
             this.colPrint,
-            this.colClean,
-            this.colWarnings});
+            this.colClean});
             this.listView.Dock = System.Windows.Forms.DockStyle.Fill;
             this.listView.FullRowSelect = true;
             this.listView.HideSelection = false;
@@ -238,7 +248,7 @@
             this.listView.MultiSelect = false;
             this.listView.Name = "listView";
             this.listView.ShowItemToolTips = true;
-            this.listView.Size = new System.Drawing.Size(380, 584);
+            this.listView.Size = new System.Drawing.Size(360, 634);
             this.listView.TabIndex = 1;
             this.listView.UseCompatibleStateImageBehavior = false;
             this.listView.View = System.Windows.Forms.View.Details;
@@ -250,33 +260,23 @@
             //
             this.colNumber.Text = "Print";
             this.colNumber.TextAlign = System.Windows.Forms.HorizontalAlignment.Right;
-            this.colNumber.Width = 45;
             //
             // colId
             //
             this.colId.Text = "ID";
             this.colId.TextAlign = System.Windows.Forms.HorizontalAlignment.Right;
-            this.colId.Width = 40;
             //
             // colPick
             //
             this.colPick.Text = "Pick RR,RC,R,C:I";
-            this.colPick.Width = 100;
             //
             // colPrint
             //
             this.colPrint.Text = "Print RR,RC,R,C";
-            this.colPrint.Width = 95;
             //
             // colClean
             //
             this.colClean.Text = "Clean R,C:I";
-            this.colClean.Width = 75;
-            //
-            // colWarnings
-            //
-            this.colWarnings.Text = "Warnings";
-            this.colWarnings.Width = 200;
             //
             // statusStrip
             //
@@ -284,10 +284,10 @@
             this.lblProgress,
             this.lblFiles,
             this.lblWarnings});
-            this.statusStrip.Location = new System.Drawing.Point(0, 639);
+            this.statusStrip.Location = new System.Drawing.Point(0, 689);
             this.statusStrip.Name = "statusStrip";
             this.statusStrip.ShowItemToolTips = true;
-            this.statusStrip.Size = new System.Drawing.Size(1084, 22);
+            this.statusStrip.Size = new System.Drawing.Size(1184, 22);
             this.statusStrip.TabIndex = 3;
             //
             // lblProgress
@@ -299,37 +299,44 @@
             // lblFiles
             //
             this.lblFiles.Name = "lblFiles";
-            this.lblFiles.Size = new System.Drawing.Size(968, 17);
+            this.lblFiles.Size = new System.Drawing.Size(1068, 17);
             this.lblFiles.Spring = true;
             this.lblFiles.Text = "";
             this.lblFiles.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             //
             // lblWarnings
             //
-            this.lblWarnings.ForeColor = System.Drawing.Color.Firebrick;
+            this.lblWarnings.IsLink = true;
+            this.lblWarnings.LinkColor = System.Drawing.Color.Firebrick;
             this.lblWarnings.Name = "lblWarnings";
             this.lblWarnings.Size = new System.Drawing.Size(0, 17);
+            this.lblWarnings.ToolTipText = "Click to go to the next print with warnings";
+            this.lblWarnings.Click += new System.EventHandler(this.LblWarnings_Click);
             //
             // playTimer
             //
             this.playTimer.Tick += new System.EventHandler(this.PlayTimer_Tick);
             //
+            // detailTimer
+            //
+            this.detailTimer.Interval = 150;
+            this.detailTimer.Tick += new System.EventHandler(this.DetailTimer_Tick);
+            //
             // PrintSimulator
             //
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(1084, 661);
+            this.ClientSize = new System.Drawing.Size(1184, 711);
             this.Controls.Add(this.splitContainer);
             this.Controls.Add(this.trackBar);
             this.Controls.Add(this.toolStrip);
             this.Controls.Add(this.statusStrip);
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
             this.KeyPreview = true;
-            this.MinimumSize = new System.Drawing.Size(600, 400);
+            this.MinimumSize = new System.Drawing.Size(700, 450);
             this.Name = "PrintSimulator";
             this.Text = "Print Cycle Simulation";
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.PrintSimulator_FormClosing);
-            this.Shown += new System.EventHandler(this.PrintSimulator_Shown);
             this.KeyDown += new System.Windows.Forms.KeyEventHandler(this.PrintSimulator_KeyDown);
             this.toolStrip.ResumeLayout(false);
             this.toolStrip.PerformLayout();
@@ -351,6 +358,7 @@
         private System.Windows.Forms.ToolStripButton btnOpenRecipe;
         private System.Windows.Forms.ToolStripButton btnOpenMap;
         private System.Windows.Forms.ToolStripButton btnOpenTool;
+        private System.Windows.Forms.ToolStripButton btnOpenDemo;
         private System.Windows.Forms.ToolStripSeparator sepFiles;
         private System.Windows.Forms.ToolStripButton btnFirst;
         private System.Windows.Forms.ToolStripButton btnBack;
@@ -368,11 +376,11 @@
         private System.Windows.Forms.ColumnHeader colPick;
         private System.Windows.Forms.ColumnHeader colPrint;
         private System.Windows.Forms.ColumnHeader colClean;
-        private System.Windows.Forms.ColumnHeader colWarnings;
         private System.Windows.Forms.StatusStrip statusStrip;
         private System.Windows.Forms.ToolStripStatusLabel lblProgress;
         private System.Windows.Forms.ToolStripStatusLabel lblFiles;
         private System.Windows.Forms.ToolStripStatusLabel lblWarnings;
         private System.Windows.Forms.Timer playTimer;
+        private System.Windows.Forms.Timer detailTimer;
     }
 }

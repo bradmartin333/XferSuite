@@ -10,7 +10,9 @@ using System.ComponentModel;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Windows.Forms;
+using System.Xml.Linq;
 using Sim = XferHelper.PrintSim;
 
 namespace XferSuite.Apps.PrintSim
@@ -21,7 +23,7 @@ namespace XferSuite.Apps.PrintSim
     public partial class PrintSimulator : Form
     {
         /// <summary>
-        /// Where XferPrint keeps the tool config, opened by default when it's there
+        /// Where XferPrint keeps the tool config, opened with a recipe when it's there
         /// </summary>
         public const string DefaultToolPath = @"C:\XferPrint\XferPrintConfig.xml";
 
@@ -30,7 +32,14 @@ namespace XferSuite.Apps.PrintSim
         /// </summary>
         private const int MaxSiteOutlines = 20000;
 
-        private int _PlayInterval = 50;
+        /// <summary>
+        /// Chiplets are drawn only when fewer than this many are in view
+        /// </summary>
+        private const int MaxChiplets = 40000;
+
+        #region Settings
+
+        private int _PlayInterval = 100;
         [
             Category("User Parameters"),
             Description("Time in ms between prints when playing"),
@@ -43,6 +52,22 @@ namespace XferSuite.Apps.PrintSim
             {
                 _PlayInterval = Math.Max(1, value);
                 playTimer.Interval = _PlayInterval;
+            }
+        }
+
+        private bool _ShowChiplets = true;
+        [
+            Category("User Parameters"),
+            Description("Draw each source chiplet and target device site when zoomed in to a region or so"),
+            DisplayName("Show Chiplets")
+        ]
+        public bool ShowChiplets
+        {
+            get => _ShowChiplets;
+            set
+            {
+                _ShowChiplets = value;
+                UpdateProgress();
             }
         }
 
@@ -78,6 +103,104 @@ namespace XferSuite.Apps.PrintSim
             }
         }
 
+        private bool _ShowLegend = true;
+        [
+            Category("User Parameters"),
+            Description("Show the legend on the plot"),
+            DisplayName("Show Legend")
+        ]
+        public bool ShowLegend
+        {
+            get => _ShowLegend;
+            set
+            {
+                _ShowLegend = value;
+                MakePlot(false);
+            }
+        }
+
+        private Color _SourceColor = Color.SeaGreen;
+        [
+            Category("User Parameters"),
+            Description("Color of the source wafer, picks and chiplets"),
+            DisplayName("Source Color")
+        ]
+        public Color SourceColor
+        {
+            get => _SourceColor;
+            set
+            {
+                _SourceColor = value;
+                MakePlot(false);
+            }
+        }
+
+        private Color _TargetColor = Color.BlueViolet;
+        [
+            Category("User Parameters"),
+            Description("Color of the target wafer and prints"),
+            DisplayName("Target Color")
+        ]
+        public Color TargetColor
+        {
+            get => _TargetColor;
+            set
+            {
+                _TargetColor = value;
+                MakePlot(false);
+            }
+        }
+
+        private Color _CleanColor = Color.Orange;
+        [
+            Category("User Parameters"),
+            Description("Color of the cleaning tape and cleans"),
+            DisplayName("Clean Color")
+        ]
+        public Color CleanColor
+        {
+            get => _CleanColor;
+            set
+            {
+                _CleanColor = value;
+                MakePlot(false);
+            }
+        }
+
+        private Color _CurrentColor = Color.Red;
+        [
+            Category("User Parameters"),
+            Description("Color of the current print's outlines and path"),
+            DisplayName("Current Print Color")
+        ]
+        public Color CurrentColor
+        {
+            get => _CurrentColor;
+            set
+            {
+                _CurrentColor = value;
+                MakePlot(false);
+            }
+        }
+
+        private Color _SiteColor = Color.Silver;
+        [
+            Category("User Parameters"),
+            Description("Color of the recipe site outlines, picked chiplets and empty device sites"),
+            DisplayName("Site Color")
+        ]
+        public Color SiteColor
+        {
+            get => _SiteColor;
+            set
+            {
+                _SiteColor = value;
+                MakePlot(false);
+            }
+        }
+
+        #endregion
+
         private Sim.Recipe _recipe;
         private Sim.Tool _tool;
         private Sim.TransferMap _map;
@@ -86,46 +209,42 @@ namespace XferSuite.Apps.PrintSim
         private string _toolPath;
         private Sim.Step[] _steps = new Sim.Step[0];
         private string[] _runWarnings = new string[0];
-        private int _warningCount;
+        private int[] _warningSteps = new int[0];
 
         /// <summary>
         /// Prints done so far, from 0 to every step
         /// </summary>
         private int _done;
         private bool _selecting;
+        private bool _chipletsHidden;
 
         private readonly PlotModel _model = new PlotModel();
-        private readonly RectangleBarSeries _pickSeries = new RectangleBarSeries
+        private readonly LinearAxis _xAxis = new LinearAxis
         {
-            Title = "Picked",
-            StrokeThickness = 0,
-            TrackerFormatString = "Pick\nX: {2:0.###} to {3:0.###}\nY: {4:0.###} to {5:0.###}",
+            Position = AxisPosition.Bottom,
+            // Stage coordinates run the other way to the features on the wafers, so both axes are
+            // reversed to show the wafers the way they lie on the tool
+            StartPosition = 1,
+            EndPosition = 0,
+            Title = "Stage X (mm)",
         };
-        private readonly RectangleBarSeries _printSeries = new RectangleBarSeries
+        private readonly LinearAxis _yAxis = new LinearAxis
         {
-            Title = "Printed",
-            FillColor = OxyColor.FromAColor(180, OxyColors.BlueViolet),
-            StrokeThickness = 0,
-            TrackerFormatString = "Print\nX: {2:0.###} to {3:0.###}\nY: {4:0.###} to {5:0.###}",
+            Position = AxisPosition.Left,
+            StartPosition = 1,
+            EndPosition = 0,
+            Title = "Stage Y (mm)",
         };
-        private readonly RectangleBarSeries _cleanSeries = new RectangleBarSeries
-        {
-            Title = "Cleaned since the last tape index",
-            FillColor = OxyColor.FromAColor(140, OxyColors.Orange),
-            StrokeThickness = 0,
-            TrackerFormatString = "Clean\nX: {2:0.###} to {3:0.###}\nY: {4:0.###} to {5:0.###}",
-        };
-        private readonly RectangleBarSeries _currentSeries = new RectangleBarSeries
-        {
-            Title = "Current print",
-            FillColor = OxyColors.Transparent,
-            StrokeColor = OxyColors.Red,
-            StrokeThickness = 2,
-            TrackerFormatString = "Current\nX: {2:0.###} to {3:0.###}\nY: {4:0.###} to {5:0.###}",
-        };
+        private readonly RectangleBarSeries _pickSeries = Rectangles("Picked", "Pick");
+        private readonly RectangleBarSeries _printSeries = Rectangles("Printed", "Print");
+        private readonly RectangleBarSeries _cleanSeries = Rectangles("Cleaned since the last tape index", "Clean");
+        private readonly RectangleBarSeries _currentSeries = Rectangles("Current print", "Current print");
+        private readonly RectangleBarSeries _chipletSeries = Rectangles("Chiplets", "Chiplet");
+        private readonly RectangleBarSeries _pickedChipletSeries = Rectangles("Picked chiplets", "Picked chiplet");
+        private readonly RectangleBarSeries _deviceSeries = Rectangles("Printed devices", "Printed device");
+        private readonly RectangleBarSeries _emptyDeviceSeries = Rectangles(null, "Device site");
         private readonly LineSeries _pathSeries = new LineSeries
         {
-            Color = OxyColor.FromAColor(160, OxyColors.Red),
             LineStyle = LineStyle.Dash,
             StrokeThickness = 1,
             RenderInLegend = false,
@@ -133,27 +252,62 @@ namespace XferSuite.Apps.PrintSim
         };
 
         /// <summary>
-        /// Opens the simulator on a recipe, with the tool config if this PC has one
+        /// Opens the simulator on the demo recipe, map and tool
         /// </summary>
-        public PrintSimulator(string recipePath)
+        public PrintSimulator()
         {
             InitializeComponent();
             playTimer.Interval = _PlayInterval;
+            _model.Axes.Add(_xAxis);
+            _model.Axes.Add(_yAxis);
+            // OxyPlot 2.1 has no other event for a pan or zoom
+#pragma warning disable CS0618
+            _xAxis.AxisChanged += (s, e) => QueueDetail();
+            _yAxis.AxisChanged += (s, e) => QueueDetail();
+#pragma warning restore CS0618
             plotView.Model = _model;
-            if (File.Exists(DefaultToolPath)) LoadTool(DefaultToolPath, false);
-            LoadRecipe(recipePath);
+            SizeColumns();
+            LoadDemo();
         }
 
-        private void PrintSimulator_Shown(object sender, EventArgs e)
+        private static RectangleBarSeries Rectangles(string title, string trackerName)
         {
-            if (_recipe != null && _map == null) OpenMap();
+            return new RectangleBarSeries
+            {
+                Title = title,
+                StrokeThickness = 0,
+                TrackerFormatString = trackerName + "\nX: {2:0.###} to {3:0.###}\nY: {4:0.###} to {5:0.###}",
+            };
         }
 
-        private void PrintSimulator_FormClosing(object sender, FormClosingEventArgs e) => playTimer.Stop();
+        private void PrintSimulator_FormClosing(object sender, FormClosingEventArgs e)
+        {
+            playTimer.Stop();
+            detailTimer.Stop();
+        }
 
         #region Files
 
-        private bool LoadRecipe(string path)
+        private bool RecipeIsDemo => _recipe != null && _recipePath == null;
+        private bool MapIsDemo => _map != null && _mapPath == null;
+        private bool ToolIsDemo => _tool != null && _toolPath == null;
+
+        private static XDocument DemoFile(string name)
+        {
+            using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("XferSuite.PrintSimDemo." + name))
+                return XDocument.Load(stream);
+        }
+
+        private void LoadDemo()
+        {
+            _recipe = Sim.parseRecipe(DemoFile("Demo.xrec"));
+            _map = Sim.parseMapXml(DemoFile("Demo.xmap"));
+            _tool = Sim.parseTool(DemoFile("DemoConfig.xml"));
+            _recipePath = _mapPath = _toolPath = null;
+            Simulate();
+        }
+
+        private void LoadRecipe(string path)
         {
             try
             {
@@ -163,10 +317,13 @@ namespace XferSuite.Apps.PrintSim
             catch (Exception ex)
             {
                 ShowLoadError("recipe", path, ex);
-                return false;
+                return;
             }
+            // The demo map and tool don't go with a real recipe
+            if (MapIsDemo) _map = null;
+            if (ToolIsDemo && File.Exists(DefaultToolPath)) LoadTool(DefaultToolPath, false);
             Simulate();
-            return true;
+            if (_map == null) OpenMap();
         }
 
         private void LoadMap(string path)
@@ -225,6 +382,8 @@ namespace XferSuite.Apps.PrintSim
             if (path != null) LoadTool(path, true);
         }
 
+        private void BtnOpenDemo_Click(object sender, EventArgs e) => LoadDemo();
+
         #endregion
 
         /// <summary>
@@ -233,6 +392,7 @@ namespace XferSuite.Apps.PrintSim
         private void Simulate()
         {
             playTimer.Stop();
+            btnPlay.Text = "Play";
             if (_recipe != null && _map != null)
             {
                 var result = Sim.simulate(_recipe, _tool == null ? FSharpOption<Sim.Tool>.None : FSharpOption<Sim.Tool>.Some(_tool), _map);
@@ -244,48 +404,68 @@ namespace XferSuite.Apps.PrintSim
                 _steps = new Sim.Step[0];
                 _runWarnings = new string[0];
             }
-            _warningCount = _steps.Count(s => !s.Warnings.IsEmpty);
+            _warningSteps = Enumerable.Range(0, _steps.Length).Where(i => !_steps[i].Warnings.IsEmpty).ToArray();
             _done = 0;
             listView.SelectedIndices.Clear();
             trackBar.Maximum = _steps.Length;
             trackBar.Value = 0;
             listView.VirtualListSize = _steps.Length;
             listView.Invalidate();
-            UpdateText();
+            UpdateFileText();
             MakePlot(true);
         }
 
-        private void UpdateText()
+        private void UpdateFileText()
         {
             var parts = new List<string>();
-            if (_recipe != null) parts.Add("Recipe " + _recipe.Name + " (" + Path.GetFileName(_recipePath) + ")");
+            if (_recipe != null) parts.Add("Recipe " + _recipe.Name + (RecipeIsDemo ? " (demo)" : " (" + Path.GetFileName(_recipePath) + ")"));
             if (_map != null)
-                parts.Add(string.Format("Map {0}: {1} transfers{2}", Path.GetFileName(_mapPath), _map.Transfers.Length,
+                parts.Add(string.Format("Map {0}: {1} transfers{2}", MapIsDemo ? "demo" : Path.GetFileName(_mapPath), _map.Transfers.Length,
                     _map.LoopCount > 1 ? " x " + _map.LoopCount + " loops" : ""));
-            parts.Add(_tool == null ? "No tool config" : "Tool " + _tool.Name);
+            parts.Add(_tool == null ? "No tool config" : "Tool " + _tool.Name + (ToolIsDemo ? " (demo)" : ""));
             lblFiles.Text = string.Join("   |   ", parts);
             lblFiles.ToolTipText = string.Join("\n", new[] { _recipePath, _mapPath, _toolPath }.Where(p => p != null));
-
-            var warnings = new List<string>(_runWarnings);
-            if (_warningCount > 0)
-                warnings.Add(string.Format("{0} print{1} with warnings", _warningCount, _warningCount == 1 ? "" : "s"));
-            lblWarnings.Text = string.Join("; ", warnings);
-
             Text = _recipe == null ? "Print Cycle Simulation" : "Print Cycle Simulation - " + _recipe.Name;
+        }
+
+        private void UpdateWarningText()
+        {
+            if (_done > 0 && !_steps[_done - 1].Warnings.IsEmpty)
+            {
+                lblWarnings.Text = "Print " + _done + ": " + string.Join("; ", _steps[_done - 1].Warnings);
+                return;
+            }
+            var warnings = new List<string>(_runWarnings);
+            if (_warningSteps.Length > 0)
+                warnings.Add(string.Format("{0} print{1} with warnings", _warningSteps.Length, _warningSteps.Length == 1 ? "" : "s"));
+            lblWarnings.Text = string.Join("; ", warnings);
+        }
+
+        private void LblWarnings_Click(object sender, EventArgs e)
+        {
+            if (_warningSteps.Length == 0) return;
+            SetPlaying(false);
+            // Step i is print i + 1, so the prints after the current one start at step _done
+            var later = _warningSteps.Where(i => i >= _done).ToArray();
+            GoTo((later.Length > 0 ? later[0] : _warningSteps[0]) + 1);
         }
 
         #region Plot
 
+        private static OxyColor Oxy(Color c, byte alpha) => OxyColor.FromArgb(alpha, c.R, c.G, c.B);
+        private static OxyColor Oxy(Color c) => OxyColor.FromArgb(c.A, c.R, c.G, c.B);
+
         /// <summary>
-        /// Draws the tool, the recipe's sites and the prints done so far
+        /// Draws the tool, the recipe's sites and the prints done so far, keeping the zoom
+        /// unless <paramref name="resetAxes"/>
         /// </summary>
         private void MakePlot(bool resetAxes)
         {
             _model.Series.Clear();
             _model.Annotations.Clear();
-            _model.Axes.Clear();
             _model.Legends.Clear();
             _model.PlotType = PlotType.Cartesian;
+            _model.IsLegendVisible = _ShowLegend;
             _model.Legends.Add(new Legend
             {
                 LegendPosition = LegendPosition.TopLeft,
@@ -294,36 +474,27 @@ namespace XferSuite.Apps.PrintSim
                 LegendBorder = OxyColors.LightGray,
             });
 
-            // Stage coordinates run the other way to the features on the wafers, so both axes are
-            // reversed to show the wafers the way they lie on the tool
-            _model.Axes.Add(new LinearAxis
-            {
-                Position = AxisPosition.Bottom,
-                StartPosition = 1,
-                EndPosition = 0,
-                Title = "Stage X (mm)",
-                MajorGridlineStyle = LineStyle.Dot,
-                MajorGridlineColor = OxyColors.Gainsboro,
-            });
-            _model.Axes.Add(new LinearAxis
-            {
-                Position = AxisPosition.Left,
-                StartPosition = 1,
-                EndPosition = 0,
-                Title = "Stage Y (mm)",
-                MajorGridlineStyle = LineStyle.Dot,
-                MajorGridlineColor = OxyColors.Gainsboro,
-            });
-
             if (_tool != null) AddTool();
             if (_recipe != null && _ShowRecipeSites) AddRecipeSites();
 
-            _pickSeries.FillColor = OxyColor.FromAColor(PickAlpha(), OxyColors.SeaGreen);
-            foreach (var s in new Series[] { _pickSeries, _cleanSeries, _printSeries, _currentSeries, _pathSeries })
+            _pickSeries.FillColor = Oxy(_SourceColor, PickAlpha());
+            _printSeries.FillColor = Oxy(_TargetColor, 180);
+            _cleanSeries.FillColor = Oxy(_CleanColor, 140);
+            _currentSeries.FillColor = OxyColors.Transparent;
+            _currentSeries.StrokeColor = Oxy(_CurrentColor);
+            _currentSeries.StrokeThickness = 2;
+            _pathSeries.Color = Oxy(_CurrentColor, 160);
+            _chipletSeries.FillColor = Oxy(_SourceColor, 200);
+            _pickedChipletSeries.FillColor = Oxy(_SiteColor, 110);
+            _deviceSeries.FillColor = Oxy(_TargetColor, 220);
+            _emptyDeviceSeries.FillColor = Oxy(_SiteColor, 110);
+            _emptyDeviceSeries.RenderInLegend = false;
+            foreach (var s in new Series[] { _emptyDeviceSeries, _pickedChipletSeries, _chipletSeries, _deviceSeries,
+                _pickSeries, _cleanSeries, _printSeries, _currentSeries, _pathSeries })
                 _model.Series.Add(s);
 
-            UpdateProgress();
             if (resetAxes) ResetView();
+            UpdateProgress();
         }
 
         private void ResetView()
@@ -331,15 +502,10 @@ namespace XferSuite.Apps.PrintSim
             if (_tool != null)
             {
                 const double margin = 5;
-                _model.Axes[0].Zoom(-margin, _tool.StageRange.X + margin);
-                _model.Axes[1].Zoom(-margin, _tool.StageRange.Y + margin);
-                _model.InvalidatePlot(false);
+                _xAxis.Zoom(-margin, _tool.StageRange.X + margin);
+                _yAxis.Zoom(-margin, _tool.StageRange.Y + margin);
             }
-            else
-            {
-                _model.ResetAllAxes();
-                _model.InvalidatePlot(true);
-            }
+            else _model.ResetAllAxes();
         }
 
         /// <summary>
@@ -371,20 +537,22 @@ namespace XferSuite.Apps.PrintSim
                 TextColor = OxyColors.Gray,
                 TextPosition = new DataPoint(_tool.StageRange.X, _tool.StageRange.Y),
             });
-            AddWafer(_tool.SourceWafer, _tool.SourceDiameter, OxyColors.SeaGreen, "Source");
-            AddWafer(_tool.TargetWafer, _tool.TargetDiameter, OxyColors.BlueViolet, "Target");
+            AddWafer(_tool.SourceWafer, _tool.SourceDiameter, Oxy(_SourceColor), "Source");
+            AddWafer(_tool.TargetWafer, _tool.TargetDiameter, Oxy(_TargetColor), "Target");
             _model.Annotations.Add(new RectangleAnnotation
             {
                 MinimumX = _tool.TapeOrigin.X - _tool.TapeSize.X,
                 MaximumX = _tool.TapeOrigin.X,
                 MinimumY = _tool.TapeOrigin.Y - _tool.TapeSize.Y,
                 MaximumY = _tool.TapeOrigin.Y,
-                Fill = OxyColor.FromAColor(25, OxyColors.Orange),
-                Stroke = OxyColors.Orange,
+                Fill = Oxy(_CleanColor, 25),
+                Stroke = Oxy(_CleanColor),
                 StrokeThickness = 2,
                 Layer = AnnotationLayer.BelowSeries,
                 Text = "Cleaning tape",
-                TextColor = OxyColors.DarkOrange,
+                TextVerticalAlignment = VerticalAlignment.Bottom,
+                TextPosition = new DataPoint(_tool.TapeOrigin.X - _tool.TapeSize.X / 2, _tool.TapeOrigin.Y - _tool.TapeSize.Y),
+                TextColor = Oxy(_CleanColor),
             });
         }
 
@@ -412,59 +580,64 @@ namespace XferSuite.Apps.PrintSim
             });
         }
 
+        private IEnumerable<Sim.Pick> SourceClusters()
+        {
+            var s = _recipe.Source;
+            for (int rr = 1; rr <= s.Regions.Rows; rr++)
+                for (int rc = 1; rc <= s.Regions.Cols; rc++)
+                    for (int r = 1; r <= s.Clusters.Rows; r++)
+                        for (int c = 1; c <= s.Clusters.Cols; c++)
+                            yield return new Sim.Pick(rr, rc, r, c, 1);
+        }
+
+        private IEnumerable<Sim.Vec> TargetSites()
+        {
+            var t = _recipe.Target;
+            for (int rr = 1; rr <= t.Clusters.Rows; rr++)
+                for (int rc = 1; rc <= t.Clusters.Cols; rc++)
+                    for (int r = 1; r <= t.Prints.Rows; r++)
+                        for (int c = 1; c <= t.Prints.Cols; c++)
+                            yield return Sim.printPosition(_recipe, new Sim.Place(rr, rc, r, c, 1, 1));
+        }
+
+        private long SiteCount()
+        {
+            var s = _recipe.Source;
+            var t = _recipe.Target;
+            return (long)s.Regions.Cols * s.Regions.Rows * s.Clusters.Cols * s.Clusters.Rows
+                + (long)t.Clusters.Cols * t.Clusters.Rows * t.Prints.Cols * t.Prints.Rows;
+        }
+
         /// <summary>
         /// Outlines each stamp-sized cluster the recipe can pick from and each site it can print on
         /// </summary>
         private void AddRecipeSites()
         {
-            var s = _recipe.Source;
-            var t = _recipe.Target;
-            long count = (long)s.Regions.Cols * s.Regions.Rows * s.Clusters.Cols * s.Clusters.Rows
-                + (long)t.Clusters.Cols * t.Clusters.Rows * t.Prints.Cols * t.Prints.Rows;
-            if (count > MaxSiteOutlines) return;
-
+            if (SiteCount() > MaxSiteOutlines) return;
             var sites = new RectangleBarSeries
             {
                 Title = "Recipe sites",
                 FillColor = OxyColors.Transparent,
-                StrokeColor = OxyColors.Silver,
+                StrokeColor = Oxy(_SiteColor),
                 StrokeThickness = 1,
                 TrackerFormatString = "Recipe site\nX: {2:0.###} to {3:0.###}\nY: {4:0.###} to {5:0.###}",
             };
-            for (int rr = 1; rr <= s.Regions.Rows; rr++)
-                for (int rc = 1; rc <= s.Regions.Cols; rc++)
-                    for (int r = 1; r <= s.Clusters.Rows; r++)
-                        for (int c = 1; c <= s.Clusters.Cols; c++)
-                        {
-                            var p = Sim.pickPosition(_recipe, new Sim.Pick(rr, rc, r, c, 1));
-                            sites.Items.Add(Footprint(p));
-                        }
-            for (int rr = 1; rr <= t.Clusters.Rows; rr++)
-                for (int rc = 1; rc <= t.Clusters.Cols; rc++)
-                    for (int r = 1; r <= t.Prints.Rows; r++)
-                        for (int c = 1; c <= t.Prints.Cols; c++)
-                        {
-                            var p = Sim.printPosition(_recipe, new Sim.Place(rr, rc, r, c, 1, 1));
-                            sites.Items.Add(Footprint(p));
-                        }
+            foreach (var pick in SourceClusters())
+                sites.Items.Add(Footprint(Sim.pickPosition(_recipe, pick)));
+            foreach (var site in TargetSites())
+                sites.Items.Add(Footprint(site));
             _model.Series.Add(sites);
         }
 
         /// <summary>
-        /// The area under the stamp with the stage at a position. Later rows and columns are at
-        /// lower stage positions, so the stamp's posts reach back from the position.
+        /// The area under the stamp, which is centered on the stage position
         /// </summary>
-        private RectangleBarItem Footprint(Sim.Vec p)
-        {
-            var size = Sim.stampSize(_recipe);
-            return new RectangleBarItem(p.X - size.X, p.Y - size.Y, p.X, p.Y);
-        }
+        private RectangleBarItem Footprint(Sim.Vec p) => Centered(p, Sim.stampSize(_recipe));
 
-        private RectangleBarItem CleanFootprint(Sim.Vec p)
-        {
-            var size = Sim.cleanCell(_recipe).Item1;
-            return new RectangleBarItem(p.X - size.X, p.Y - size.Y, p.X, p.Y);
-        }
+        private RectangleBarItem CleanFootprint(Sim.Vec p) => Centered(p, Sim.stampSize(_recipe));
+
+        private static RectangleBarItem Centered(Sim.Vec p, Sim.Vec size) =>
+            new RectangleBarItem(p.X - size.X / 2, p.Y - size.Y / 2, p.X + size.X / 2, p.Y + size.Y / 2);
 
         /// <summary>
         /// Draws the prints done so far, and the current one on top
@@ -515,7 +688,80 @@ namespace XferSuite.Apps.PrintSim
             lblProgress.Text = _steps.Length == 0
                 ? (_map == null ? "Open a transfer map" : "No prints")
                 : string.Format("{0} / {1} prints", _done, _steps.Length);
+            UpdateWarningText();
+            UpdateChiplets();
+        }
+
+        /// <summary>
+        /// Redraws the chiplets once panning or zooming settles
+        /// </summary>
+        private void QueueDetail()
+        {
+            detailTimer.Stop();
+            detailTimer.Start();
+        }
+
+        private void DetailTimer_Tick(object sender, EventArgs e)
+        {
+            detailTimer.Stop();
+            UpdateChiplets();
+        }
+
+        /// <summary>
+        /// When few enough are in view, draws each source chiplet, empty where it has been picked,
+        /// and each target device site, filled where it has been printed. The stamp footprints are
+        /// hidden while the chiplets show the same thing in more detail.
+        /// </summary>
+        private void UpdateChiplets()
+        {
+            foreach (var s in new[] { _chipletSeries, _pickedChipletSeries, _deviceSeries, _emptyDeviceSeries })
+                s.Items.Clear();
+            bool shown = _ShowChiplets && _recipe != null && DrawChiplets();
+            _chipletsHidden = _ShowChiplets && _recipe != null && !shown;
+            foreach (var s in new[] { _pickSeries, _printSeries })
+                s.IsVisible = s.RenderInLegend = !shown;
+            foreach (var s in new[] { _chipletSeries, _pickedChipletSeries, _deviceSeries })
+                s.IsVisible = s.RenderInLegend = shown;
+            lblProgress.ToolTipText = _chipletsHidden ? "Zoom in to a region to see each chiplet" : "";
             _model.InvalidatePlot(true);
+        }
+
+        private bool DrawChiplets()
+        {
+            double x0 = Math.Min(_xAxis.ActualMinimum, _xAxis.ActualMaximum);
+            double x1 = Math.Max(_xAxis.ActualMinimum, _xAxis.ActualMaximum);
+            double y0 = Math.Min(_yAxis.ActualMinimum, _yAxis.ActualMaximum);
+            double y1 = Math.Max(_yAxis.ActualMinimum, _yAxis.ActualMaximum);
+            if (double.IsNaN(x0) || double.IsNaN(y0) || x1 <= x0 || y1 <= y0) return false;
+
+            var stamp = Sim.stampSize(_recipe);
+            var pitch = _recipe.Stamp.PostPitch;
+            var g = Sim.indexGrid(pitch, _recipe.Source.ChipletPitch);
+            int posts = _recipe.Stamp.Posts.Cols * _recipe.Stamp.Posts.Rows;
+            bool InView(Sim.Vec p, double margin) => p.X + margin >= x0 && p.X - margin <= x1 && p.Y + margin >= y0 && p.Y - margin <= y1;
+            double reach = Math.Max(stamp.X, stamp.Y) / 2 + Math.Max(pitch.X, pitch.Y);
+
+            var clusters = SourceClusters().Where(p => InView(Sim.pickPosition(_recipe, p), reach)).ToList();
+            var donePrints = new HashSet<Sim.Vec>(_steps.Take(_done).Select(s => s.Print));
+            var sites = new HashSet<Sim.Vec>(TargetSites().Concat(donePrints).Where(p => InView(p, reach)));
+            if ((long)clusters.Count * posts * g.Cols * g.Rows + (long)sites.Count * posts > MaxChiplets) return false;
+
+            var picked = new HashSet<Sim.Pick>(_steps.Take(_done).Select(s => s.Transfer.Pick));
+            var size = new Sim.Vec(_recipe.Source.ChipletPitch.X * 0.8, _recipe.Source.ChipletPitch.Y * 0.8);
+            foreach (var cluster in clusters)
+                foreach (var chiplet in Sim.clusterChiplets(_recipe, cluster.RegionRow, cluster.RegionCol, cluster.Row, cluster.Col))
+                {
+                    if (!InView(chiplet.Item1, 0)) continue;
+                    var pick = new Sim.Pick(cluster.RegionRow, cluster.RegionCol, cluster.Row, cluster.Col, chiplet.Item2);
+                    (picked.Contains(pick) ? _pickedChipletSeries : _chipletSeries).Items.Add(Centered(chiplet.Item1, size));
+                }
+            foreach (var site in sites)
+            {
+                var series = donePrints.Contains(site) ? _deviceSeries : _emptyDeviceSeries;
+                foreach (var post in Sim.postCenters(_recipe, site))
+                    if (InView(post, 0)) series.Items.Add(Centered(post, size));
+            }
+            return true;
         }
 
         #endregion
@@ -625,6 +871,31 @@ namespace XferSuite.Apps.PrintSim
 
         #region List
 
+        /// <summary>
+        /// Fits each column to its heading and a wide value, and the list to its columns
+        /// </summary>
+        private void SizeColumns()
+        {
+            var samples = new Dictionary<ColumnHeader, string>
+            {
+                { colNumber, "99999" },
+                { colId, "99999" },
+                { colPick, "99,99,99,99:99" },
+                { colPrint, "99,99,99,99" },
+                { colClean, "99,99:99 (new tape)" },
+            };
+            int total = 0;
+            foreach (var pair in samples)
+            {
+                int header = TextRenderer.MeasureText(pair.Key.Text, listView.Font).Width;
+                int value = TextRenderer.MeasureText(pair.Value, listView.Font).Width;
+                pair.Key.Width = Math.Max(header, value) + 14;
+                total += pair.Key.Width;
+            }
+            int listWidth = total + SystemInformation.VerticalScrollBarWidth + 6;
+            splitContainer.SplitterDistance = Math.Max(200, splitContainer.Width - splitContainer.SplitterWidth - listWidth);
+        }
+
         private void ListView_RetrieveVirtualItem(object sender, RetrieveVirtualItemEventArgs e)
         {
             var step = _steps[e.ItemIndex];
@@ -636,7 +907,7 @@ namespace XferSuite.Apps.PrintSim
             string print = string.Format("{0},{1},{2},{3}", t.Place.RegionRow, t.Place.RegionCol, t.Place.Row, t.Place.Col);
             if (t.Place.StampRow != 1 || t.Place.StampCol != 1)
                 print += string.Format(" post {0},{1}", t.Place.StampRow, t.Place.StampCol);
-            string warnings = string.Join("; ", step.Warnings);
+            bool warned = !step.Warnings.IsEmpty;
 
             e.Item = new ListViewItem(new[]
             {
@@ -645,14 +916,14 @@ namespace XferSuite.Apps.PrintSim
                 string.Format("{0},{1},{2},{3}:{4}", t.Pick.RegionRow, t.Pick.RegionCol, t.Pick.Row, t.Pick.Col, t.Pick.Index),
                 print,
                 clean,
-                warnings,
             })
             {
-                ToolTipText = string.Format("Pick at {0:0.###}, {1:0.###}\nPrint at {2:0.###}, {3:0.###}{4}{5}",
-                    step.Pick.X, step.Pick.Y, step.Print.X, step.Print.Y,
-                    step.Clean == null ? "" : string.Format("\nClean at {0:0.###}, {1:0.###}", step.Clean.Value.Item2.X, step.Clean.Value.Item2.Y),
-                    warnings.Length == 0 ? "" : "\n" + string.Join("\n", step.Warnings)),
-                BackColor = warnings.Length > 0 ? Color.MistyRose : SystemColors.Window,
+                ToolTipText = (warned ? string.Join("\n", step.Warnings) + "\n\n" : "")
+                    + string.Format("Pick at {0:0.###}, {1:0.###}\nPrint at {2:0.###}, {3:0.###}{4}",
+                        step.Pick.X, step.Pick.Y, step.Print.X, step.Print.Y,
+                        step.Clean == null ? "" : string.Format("\nClean at {0:0.###}, {1:0.###}", step.Clean.Value.Item2.X, step.Clean.Value.Item2.Y)),
+                BackColor = warned ? Color.MistyRose : SystemColors.Window,
+                ForeColor = warned ? Color.Firebrick : SystemColors.WindowText,
             };
         }
 

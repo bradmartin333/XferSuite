@@ -47,9 +47,6 @@ namespace XferSuite
                 case 0:
                     path = OpenFile("Open an Inlinepositions File", "txt file (*.txt)|*.txt");
                     break;
-                case 1:
-                    path = OpenFile("Open a XferPrint recipe", "xrec file (*.xrec)|*.xrec");
-                    break;
                 case 2:
                     path = OpenFile("Open a SEYRUP file", "SEYRUP file (*.seyrup)|*.seyrup");
                     break;
@@ -74,7 +71,8 @@ namespace XferSuite
                 case 1:
                     using (new Utility.HourGlass())
                     {
-                        form = new Apps.PrintSim.PrintSimulator(path);
+                        // Opens on the demo; the window's buttons open real files
+                        form = new Apps.PrintSim.PrintSimulator();
                     }
                     break;
                 case 2:

@@ -317,6 +317,15 @@
     <EmbeddedResource Include="Apps\PrintSim\PrintSimulator.resx">
       <DependentUpon>PrintSimulator.cs</DependentUpon>
     </EmbeddedResource>
+    <EmbeddedResource Include="Apps\PrintSim\Demo\Demo.xrec">
+      <LogicalName>XferSuite.PrintSimDemo.Demo.xrec</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Apps\PrintSim\Demo\Demo.xmap">
+      <LogicalName>XferSuite.PrintSimDemo.Demo.xmap</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Apps\PrintSim\Demo\DemoConfig.xml">
+      <LogicalName>XferSuite.PrintSimDemo.DemoConfig.xml</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="AdvancedTools\MapFlip.resx">
       <DependentUpon>MapFlip.cs</DependentUpon>
     </EmbeddedResource>
