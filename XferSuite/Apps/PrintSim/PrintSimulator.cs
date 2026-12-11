@@ -234,6 +234,11 @@ namespace XferSuite.Apps.PrintSim
         private bool _selecting;
         private bool _chipletsHidden;
 
+        /// <summary>
+        /// The ID column is hidden when every print's number is its transfer ID
+        /// </summary>
+        private bool _hideId;
+
         private readonly PlotModel _model = new PlotModel();
         private readonly LinearAxis _xAxis = new LinearAxis
         {
@@ -284,6 +289,14 @@ namespace XferSuite.Apps.PrintSim
 #pragma warning restore CS0618
             plotView.Model = _model;
             SizeColumns();
+            listView.ColumnWidthChanging += (s, e) =>
+            {
+                if (_hideId && e.ColumnIndex == colId.Index)
+                {
+                    e.Cancel = true;
+                    e.NewWidth = 0;
+                }
+            };
             LoadDemo();
         }
 
@@ -420,6 +433,12 @@ namespace XferSuite.Apps.PrintSim
             {
                 _steps = new Sim.Step[0];
                 _runWarnings = new string[0];
+            }
+            bool hideId = _steps.All(s => s.Number == s.Transfer.Id);
+            if (hideId != _hideId)
+            {
+                _hideId = hideId;
+                SizeColumns();
             }
             _warningSteps = Enumerable.Range(0, _steps.Length).Where(i => !_steps[i].Warnings.IsEmpty).ToArray();
             _done = 0;
@@ -921,7 +940,7 @@ namespace XferSuite.Apps.PrintSim
             {
                 int header = TextRenderer.MeasureText(pair.Key.Text, listView.Font).Width;
                 int value = TextRenderer.MeasureText(pair.Value, listView.Font).Width;
-                pair.Key.Width = Math.Max(header, value) + 14;
+                pair.Key.Width = pair.Key == colId && _hideId ? 0 : Math.Max(header, value) + 14;
                 total += pair.Key.Width;
             }
             int listWidth = total + SystemInformation.VerticalScrollBarWidth + 6;
