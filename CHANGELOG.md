@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- In Print Cycle Simulation, zoomed-in chiplets now show as picked when the recipe's regions and clusters have the same pitch and the map names the location by the other one.
+
 ## [4.12] - 2026-12-11
 
 ### Added

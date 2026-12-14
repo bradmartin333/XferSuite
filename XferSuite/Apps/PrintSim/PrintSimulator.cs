@@ -778,16 +778,6 @@ namespace XferSuite.Apps.PrintSim
             });
         }
 
-        private IEnumerable<Sim.Pick> SourceClusters()
-        {
-            var s = _recipe.Source;
-            for (int rr = 1; rr <= s.Regions.Rows; rr++)
-                for (int rc = 1; rc <= s.Regions.Cols; rc++)
-                    for (int r = 1; r <= s.Clusters.Rows; r++)
-                        for (int c = 1; c <= s.Clusters.Cols; c++)
-                            yield return new Sim.Pick(rr, rc, r, c, 1);
-        }
-
         private IEnumerable<Sim.Vec> TargetSites()
         {
             var t = _recipe.Target;
@@ -1002,7 +992,8 @@ namespace XferSuite.Apps.PrintSim
             if (_viewClusters == null || !ReferenceEquals(key.Item1, _recipe)
                 || key.Item2 != x0 || key.Item3 != x1 || key.Item4 != y0 || key.Item5 != y1)
             {
-                _viewClusters = SourceClusters().Where(p => InView(Sim.pickPosition(_recipe, p), reach)).ToList();
+                // Regions and clusters set up with the same pitch name the same locations, so each is drawn once
+                _viewClusters = Sim.sourceClusters(_recipe).Where(p => InView(Sim.pickPosition(_recipe, p), reach)).ToList();
                 _viewClustersKey = Tuple.Create((object)_recipe, x0, x1, y0, y1);
             }
             var clusters = _viewClusters;
@@ -1023,7 +1014,16 @@ namespace XferSuite.Apps.PrintSim
             }
             if ((long)clusters.Count * posts * g.Cols * g.Rows + (long)sites.Count * posts > MaxChiplets) return false;
 
-            var picked = _drawnPicks;
+            // The map can name a location by another region and cluster than the one drawn there,
+            // so each pick is matched to the drawn cluster at the same place
+            Tuple<long, long> Key(Sim.Vec v) => Tuple.Create((long)Math.Round(v.X * 1e4), (long)Math.Round(v.Y * 1e4));
+            var drawnAt = new Dictionary<Tuple<long, long>, Sim.Pick>();
+            foreach (var cluster in clusters)
+                drawnAt[Key(Sim.pickPosition(_recipe, cluster))] = cluster;
+            var picked = new HashSet<Sim.Pick>();
+            foreach (var p in _drawnPicks)
+                if (drawnAt.TryGetValue(Key(Sim.pickPosition(_recipe, new Sim.Pick(p.RegionRow, p.RegionCol, p.Row, p.Col, 1))), out var c))
+                    picked.Add(new Sim.Pick(c.RegionRow, c.RegionCol, c.Row, c.Col, p.Index));
             var size = new Sim.Vec(_recipe.Source.ChipletPitch.X * 0.8, _recipe.Source.ChipletPitch.Y * 0.8);
             foreach (var cluster in clusters)
                 foreach (var chiplet in Sim.clusterChiplets(_recipe, cluster.RegionRow, cluster.RegionCol, cluster.Row, cluster.Col))
