@@ -1483,6 +1483,20 @@ module PrintSim =
                 | true, None, Some l -> Some(autoCleanSite l autoNumber.[i])
                 | true, None, None -> None)
 
+        // Flags a clean site from the map that isn't under a post or on the tape's sites
+        let mapCleanWarnings i (t: Transfer) =
+            match cleans i, t.Clean with
+            | true, Some c ->
+                let g = indexGrid r.Stamp.PostPitch (snd (cleanCell r))
+
+                let sites =
+                    match layout with
+                    | Some l -> [ outside "Clean row" c.Row l.Sites.Rows; outside "Clean column" c.Col l.Sites.Cols ]
+                    | None -> []
+
+                sites @ [ outside "Clean index" c.Index (g.Cols * g.Rows) ] |> List.choose id
+            | _ -> []
+
         // Flags a clean on a site that an earlier clean used since the tape was last indexed.
         // Without the tape layout, when the tape is indexed isn't known, so reuse isn't checked.
         let cleanedBefore =
@@ -1523,6 +1537,7 @@ module PrintSim =
                   TapeIndexed = indexedBefore i
                   Warnings =
                     transferWarnings r t
+                    @ mapCleanWarnings i t
                     @ ([ pickedBefore i t
                          printedBefore i t
                          outOfStage tool "Pick" pick

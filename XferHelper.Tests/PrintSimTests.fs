@@ -401,6 +401,28 @@ let ``a clean on a site already used since the last tape index is flagged`` () =
     )
 
 [<Fact>]
+let ``a clean site from the map that the tape or post doesn't have is flagged`` () =
+    // The test tape has 3 x 2 sites, with 2 x 2 chiplets under each post
+    let map = mapOf [| transfer 1 (Some { Row = 3; Col = 4; Index = 5 }) |] 1
+    let outsides (s: Step) = s.Warnings |> List.filter (fun w -> w.Contains "outside")
+
+    let steps, _ = simulate recipe (Some tool) map
+
+    Assert.Equal<string list>(
+        [ "Clean row 3 is outside 1 to 2"
+          "Clean column 4 is outside 1 to 3"
+          "Clean index 5 is outside 1 to 4" ],
+        outsides steps.[0]
+    )
+
+    let withoutTool, _ = simulate recipe None map
+    Assert.Equal<string list>([ "Clean index 5 is outside 1 to 4" ], outsides withoutTool.[0])
+
+    // A site the recipe doesn't clean on isn't used, so it isn't checked
+    let notCleaned, _ = simulate (recipeWith [ "RecipeAutoCleanEnable", "0" ]) (Some tool) map
+    Assert.Empty(outsides notCleaned.[0])
+
+[<Fact>]
 let ``reused clean sites are not flagged when the tape layout is unknown`` () =
     let site = Some { Row = 1; Col = 1; Index = 1 }
     let map = mapOf [| transfer 1 site; transfer 2 site |] 2
