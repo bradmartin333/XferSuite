@@ -238,6 +238,29 @@ let ``a config without wafer sizes uses the chuck leveling wafer`` () =
     Assert.Equal(150.0, (parseTool (config "")).SourceDiameter)
 
 [<Fact>]
+let ``a wafer size that isn't a number falls back and is listed in the problems`` () =
+    let t =
+        parseTool (
+            XDocument.Parse
+                "<config><SourceWaferOriginX>1</SourceWaferOriginX><SourceWaferOriginY>2</SourceWaferOriginY>\
+                 <TargetWaferOriginX>3</TargetWaferOriginX><TargetWaferOriginY>4</TargetWaferOriginY>\
+                 <MaxStageRangeX>500</MaxStageRangeX><MaxStageRangeY>450</MaxStageRangeY>\
+                 <CleanTapeOriginX>300</CleanTapeOriginX><CleanTapeOriginY>85</CleanTapeOriginY>\
+                 <CleanTapeZoneLength>70</CleanTapeZoneLength><CleanTapeZoneWidth>60</CleanTapeZoneWidth>\
+                 <ChuckLevelWaferDiameter>200</ChuckLevelWaferDiameter>\
+                 <SourceWaferSize></SourceWaferSize><TargetWaferSize>100</TargetWaferSize></config>"
+        )
+
+    Assert.Equal(200.0, t.SourceDiameter)
+    Assert.Equal(100.0, t.TargetDiameter)
+    assertVec (vec 70.0 60.0) t.Tape.Value.Size
+
+    Assert.Equal<string list>(
+        [ "The tool config has SourceWaferSize \"\", which isn't a number, so the source wafer is drawn 200 mm across" ],
+        t.Problems
+    )
+
+[<Fact>]
 let ``reads the wafer sizes from the recipe`` () =
     let r = recipeWith [ "SourceWaferSize", "200"; "TargetWaferSize", "100" ]
     Assert.Equal(Some 200.0, r.SourceWaferSize)

@@ -923,8 +923,6 @@ module PrintSim =
     /// Reads the tool layout from the XML of XferPrintConfig.xml
     let parseTool (doc: XDocument) : Tool =
         let c = root doc "config" "an XferPrint config file"
-        // Some configs don't give each wafer's size, only the chuck leveling wafer's
-        let waferSize = numOr 150.0 c "ChuckLevelWaferDiameter"
 
         let read name =
             match optionalElement c name with
@@ -956,6 +954,18 @@ module PrintSim =
                 problems.Add(sprintf "The tool config has %s, so %s" e consequence)
                 None
 
+        // A missing size falls back without a problem: some configs don't give each wafer's
+        // size, only the chuck leveling wafer's
+        let size name fallback what =
+            match optionalElement c name with
+            | None -> fallback
+            | Some _ ->
+                read name
+                |> part (sprintf "%s is drawn %g mm across" what fallback)
+                |> Option.defaultValue fallback
+
+        let waferSize = size "ChuckLevelWaferDiameter" 150.0 "a wafer without its own size"
+
         let tape =
             match pair "CleanTapeOriginX" "CleanTapeOriginY", pair "CleanTapeZoneLength" "CleanTapeZoneWidth" with
             | Ok origin, Ok size -> Ok { Origin = origin; Size = size }
@@ -964,8 +974,8 @@ module PrintSim =
         { Name = optionalElement c "Printer" |> Option.defaultValue ""
           SourceWafer = pair "SourceWaferOriginX" "SourceWaferOriginY" |> part "the source wafer isn't drawn"
           TargetWafer = pair "TargetWaferOriginX" "TargetWaferOriginY" |> part "the target wafer isn't drawn"
-          SourceDiameter = numOr waferSize c "SourceWaferSize"
-          TargetDiameter = numOr waferSize c "TargetWaferSize"
+          SourceDiameter = size "SourceWaferSize" waferSize "the source wafer"
+          TargetDiameter = size "TargetWaferSize" waferSize "the target wafer"
           StageRange = pair "MaxStageRangeX" "MaxStageRangeY" |> part "positions aren't checked against the stage range"
           Tape = tape |> part "auto cleans can't be placed and cleans aren't checked against the tape"
           Problems = List.ofSeq problems }
