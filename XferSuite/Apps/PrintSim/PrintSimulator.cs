@@ -71,6 +71,22 @@ namespace XferSuite.Apps.PrintSim
             }
         }
 
+        private bool _SitesFromMap = true;
+        [
+            Category("User Parameters"),
+            Description("Outline only the source clusters the map picks from. When off, every source cluster in the recipe is outlined"),
+            DisplayName("Recipe Sites From Map")
+        ]
+        public bool SitesFromMap
+        {
+            get => _SitesFromMap;
+            set
+            {
+                _SitesFromMap = value;
+                MakePlot(false);
+            }
+        }
+
         private bool _ShowRecipeSites = true;
         [
             Category("User Parameters"),
@@ -805,8 +821,15 @@ namespace XferSuite.Apps.PrintSim
                 TrackerFormatString = "Recipe site\nX: {2:0.###} to {3:0.###}\nY: {4:0.###} to {5:0.###}",
             };
             // Regions and clusters set up with the same pitch name the same locations
-            foreach (var pick in Sim.sourceClusters(_recipe))
-                sites.Items.Add(Footprint(Sim.clusterCenter(_recipe, pick.RegionRow, pick.RegionCol, pick.Row, pick.Col)));
+            var clusters = _map == null || !_SitesFromMap ?Sim.sourceClusters(_recipe).ToList()
+                : _map.Transfers.Select(t => t.Pick).GroupBy(p => new { p.RegionRow, p.RegionCol, p.Row, p.Col }).Select(g => g.First()).ToList();
+            var drawn = new HashSet<Tuple<long, long>>();
+            foreach (var pick in clusters)
+            {
+                var center = Sim.clusterCenter(_recipe, pick.RegionRow, pick.RegionCol, pick.Row, pick.Col);
+                if (drawn.Add(Tuple.Create((long)Math.Round(center.X * 1e4), (long)Math.Round(center.Y * 1e4))))
+                    sites.Items.Add(Footprint(center));
+            }
             foreach (var site in TargetSites())
                 sites.Items.Add(Footprint(site));
             _model.Series.Add(sites);

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Print Cycle Simulation outlines only the source clusters the map picks from. The "Recipe Sites From Map" setting is on by default. Turn it off to outline every source cluster in the recipe.
+
 ### Fixed
 
 - Print Cycle Simulation no longer shows an "index was outside the bounds of the array" error when a recipe is opened after running the demo.
