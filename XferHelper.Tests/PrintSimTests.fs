@@ -1,4 +1,4 @@
-module XferHelper.Tests.PrintSimTests
+﻿module XferHelper.Tests.PrintSimTests
 
 open System
 open System.Globalization
@@ -124,6 +124,9 @@ let transfer id clean : Transfer =
       Clean = clean }
 
 let mapOf transfers loops = { Transfers = transfers; LoopCount = loops }
+
+let cleanWarnings (s: Step) =
+    s.Warnings |> List.filter (fun w -> w.StartsWith "Clean")
 
 let assertVec (expected: Vec) (actual: Vec) =
     Assert.Equal(expected.X, actual.X, 9)
@@ -348,8 +351,9 @@ let ``clean sites are a stamp apart unless the recipe uses custom clean`` () =
     assertVec (vec (280.0 - 4.0 - 2.0) (80.0 - 3.0 - 1.5)) (cleanPosition (recipeWith [ "CustomClean", "true" ]) site)
 
 [<Fact>]
-let ``the tape layout fits whole stamps past the clean origin`` () =
-    // A 6 x 1 mm zone holds 3 x 2 stamps of 2 x 0.5 mm, with 4 chiplets under each post
+let ``the tape layout counts sites as XferPrint does`` () =
+    // XferPrint divides the 6 x 1 mm zone by a stamp with one more post each way (2.2 x 0.6 mm)
+    // and rounds, so 3 x 2 sites, with 4 chiplets under each post
     match tapeLayout recipe tape with
     | Ok l ->
         Assert.Equal({ Cols = 3; Rows = 2 }, l.Sites)
@@ -358,17 +362,30 @@ let ``the tape layout fits whole stamps past the clean origin`` () =
     | Error e -> failwith e
 
 [<Fact>]
-let ``a clean origin that leaves no room for the stamp is explained`` () =
-    match tapeLayout (recipeWith [ "CleanYOrigin", "79.4" ]) tape with
-    | Ok _ -> failwith "Expected no room"
-    | Error e -> Assert.Contains("CleanYOrigin", e)
+let ``the tape layout doesn't depend on the clean origin, so cleans that don't fit are flagged`` () =
+    // Starting 1 mm into the tape, the third column of sites runs off its far end
+    let r = recipeWith [ "CleanXOrigin", "279" ]
+
+    match tapeLayout r tape with
+    | Ok l -> Assert.Equal({ Cols = 3; Rows = 2 }, l.Sites)
+    | Error e -> failwith e
+
+    // The 17th auto clean is the first on site 1,3, which fits from the tape origin
+    let map = mapOf (Array.init 17 (fun i -> transfer (i + 1) None)) 1
+    let steps, warnings = simulate r (Some tool) map
+    let fromTapeOrigin, _ = simulate recipe (Some tool) map
+
+    Assert.Empty warnings
+    Assert.Equal(Some { Row = 1; Col = 3; Index = 1 }, steps.[16].Clean |> Option.map fst)
+    Assert.Empty(cleanWarnings fromTapeOrigin.[16])
+    Assert.Equal<string list>([ "Clean 1,3:1 puts stamp posts off the cleaning tape" ], cleanWarnings steps.[16])
 
 [<Fact>]
-let ``a clean origin past the tape origin is off the tape`` () =
-    match tapeLayout (recipeWith [ "CleanXOrigin", "281" ]) tape with
-    | Ok _ -> failwith "Expected the origin to be off the tape"
-    | Error e ->
-        Assert.Equal("The recipe's CleanXOrigin 281.000 is off the cleaning tape, which runs from X 274.000 to 280.000", e)
+let ``a tape zone too small for a clean site is explained`` () =
+    // The 3 mm custom clean cluster pitch rounds to no rows on the 1 mm wide zone
+    match tapeLayout (recipeWith [ "CustomClean", "true" ]) tape with
+    | Ok _ -> failwith "Expected no rows"
+    | Error e -> Assert.Contains("too narrow", e)
 
 [<Fact>]
 let ``cleans with stamp posts off the tape are flagged`` () =

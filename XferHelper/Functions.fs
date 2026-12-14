@@ -1285,45 +1285,42 @@ module PrintSim =
     /// Clean sites that fit on the tape past the recipe's clean origin, and cleans per site
     type TapeLayout = { Sites: Grid; Indices: int }
 
-    /// Lays clean sites out on the part of the tape zone past the recipe's clean origin,
-    /// or explains why none fit
+    /// Counts the clean sites on the tape as XferPrint's cleaning tape does, or explains why it
+    /// can't. XferPrint divides the whole tape zone by the clean cluster pitch, or by a stamp
+    /// with one more post each way, and rounds to the nearest whole site. It doesn't check that
+    /// the sites fit past the recipe's clean origin: cleans that don't fit are flagged by print.
     let tapeLayout (r: Recipe) (tape: Tape) : Result<TapeLayout, string> =
-        let cell, chipletPitch = cleanCell r
-        // How far the clean origin is in from the tape origin; the sites run on from there
-        let inside = vec (tape.Origin.X - r.Clean.Origin.X) (tape.Origin.Y - r.Clean.Origin.Y)
-        let room = vec (tape.Size.X - inside.X) (tape.Size.Y - inside.Y)
-        let fit (space: float) (size: float) = int (Math.Floor(space / size + 1e-9))
+        let chipletPitch = snd (cleanCell r)
+        let pitch = r.Stamp.PostPitch
 
-        let offTape axis (origin: float) (inside: float) (tapeOrigin: float) (size: float) =
-            if inside < -1e-9 || inside > size + 1e-9 then
-                Some(
-                    sprintf "The recipe's Clean%sOrigin %.3f is off the cleaning tape, which runs from %s %.3f to %.3f"
-                        axis origin axis (tapeOrigin - size) tapeOrigin
-                )
+        let site =
+            if r.Clean.Custom then
+                r.Clean.ClusterPitch
             else
-                None
+                vec (float (r.Stamp.Posts.Cols + 1) * pitch.X) (float (r.Stamp.Posts.Rows + 1) * pitch.Y)
 
-        let layout () =
-            if cell.X <= 0.0 || cell.Y <= 0.0 then
-                Error "The recipe's clean site size is zero"
-            elif fit room.X cell.X < 1 then
-                Error "The stamp is longer than the cleaning tape zone past the recipe's CleanXOrigin"
-            elif fit room.Y cell.Y < 1 then
-                Error "The stamp is wider than the cleaning tape zone past the recipe's CleanYOrigin"
+        let count (space: float) (size: float) =
+            if size > 0.0 then int (Math.Round(space / size)) else 0
+
+        let indices =
+            if chipletPitch.X > 0.0 && chipletPitch.Y > 0.0 then
+                int (Math.Round(pitch.X / chipletPitch.X * (pitch.Y / chipletPitch.Y)))
             else
-                let g = indexGrid r.Stamp.PostPitch chipletPitch
+                0
 
-                Ok
-                    { Sites =
-                        { Cols = fit room.X cell.X
-                          Rows = fit room.Y cell.Y }
-                      Indices = g.Cols * g.Rows }
+        let cols = count tape.Size.X site.X
+        let rows = count tape.Size.Y site.Y
 
-        match offTape "X" r.Clean.Origin.X inside.X tape.Origin.X tape.Size.X,
-              offTape "Y" r.Clean.Origin.Y inside.Y tape.Origin.Y tape.Size.Y with
-        | Some e, _
-        | None, Some e -> Error e
-        | None, None -> layout ()
+        if cols < 1 then
+            Error "The cleaning tape zone is too short for XferPrint to place a clean site along it"
+        elif rows < 1 then
+            Error "The cleaning tape zone is too narrow for XferPrint to place a clean site across it"
+        elif indices < 1 then
+            Error "The recipe's clean chiplet pitch leaves no clean index under a stamp post"
+        else
+            Ok
+                { Sites = { Cols = cols; Rows = rows }
+                  Indices = indices }
 
     /// Cleans the tape holds before it has to be indexed
     let tapeCapacity (layout: TapeLayout) =
@@ -1477,16 +1474,19 @@ module PrintSim =
                 sprintf "Print %d,%d,%d,%d%s" p.RegionRow p.RegionCol p.Row p.Col
                     (if p.StampRow = 1 && p.StampCol = 1 then "" else sprintf " post %d,%d" p.StampRow p.StampCol)) "printed"
 
+        let sites =
+            transfers
+            |> Array.mapi (fun i t ->
+                match cleans i, t.Clean, layout with
+                | false, _, _ -> None
+                | true, Some c, _ -> Some c
+                | true, None, Some l -> Some(autoCleanSite l autoNumber.[i])
+                | true, None, None -> None)
+
         let steps =
             transfers
             |> Array.mapi (fun i t ->
-                let site =
-                    match cleans i, t.Clean, layout with
-                    | false, _, _ -> None
-                    | true, Some c, _ -> Some c
-                    | true, None, Some l -> Some(autoCleanSite l autoNumber.[i])
-                    | true, None, None -> None
-
+                let site = sites.[i]
                 let pick = pickPosition r t.Pick
                 let print = printPosition r t.Place
                 let clean = site |> Option.map (fun c -> c, cleanPosition r c)
