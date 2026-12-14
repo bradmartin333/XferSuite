@@ -388,6 +388,40 @@ let ``a tape zone too small for a clean site is explained`` () =
     | Error e -> Assert.Contains("too narrow", e)
 
 [<Fact>]
+let ``a clean on a site already used since the last tape index is flagged`` () =
+    let site = Some { Row = 1; Col = 1; Index = 1 }
+
+    let steps, _ =
+        simulate recipe (Some tool) (mapOf [| transfer 1 site; transfer 2 None; transfer 3 site |] 1)
+
+    Assert.Empty(cleanWarnings steps.[1])
+    Assert.Equal<string list>(
+        [ "Clean 1,1:1 was already used by print 1, and the tape hasn't been indexed since" ],
+        cleanWarnings steps.[2]
+    )
+
+[<Fact>]
+let ``auto cleans that start over after a tape index are not flagged`` () =
+    let steps, _ =
+        simulate recipe (Some tool) (mapOf (Array.init 50 (fun i -> transfer (i + 1) None)) 1)
+
+    Assert.DoesNotContain(steps |> Seq.collect cleanWarnings, fun w -> w.Contains "already used")
+
+[<Fact>]
+let ``auto cleans that start over without a tape index are flagged`` () =
+    // Cleaning every other print, the tool never indexes the test tape, so the 25th clean
+    // (after print 49) goes back to the first site
+    let r = recipeWith [ "AutoCleanFreq", "2" ]
+
+    let steps, _ =
+        simulate r (Some tool) (mapOf (Array.init 60 (fun i -> transfer (i + 1) None)) 1)
+
+    Assert.Equal<string list>(
+        [ "Clean 1,1:1 was already used by print 1, and the tape hasn't been indexed since" ],
+        cleanWarnings steps.[48]
+    )
+
+[<Fact>]
 let ``cleans with stamp posts off the tape are flagged`` () =
     // The index offset moves the last index of the last site past the tape's far edge
     let clean (row, col, index) = Some { Row = row; Col = col; Index = index }

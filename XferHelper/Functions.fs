@@ -1483,6 +1483,29 @@ module PrintSim =
                 | true, None, Some l -> Some(autoCleanSite l autoNumber.[i])
                 | true, None, None -> None)
 
+        // Flags a clean on a site that an earlier clean used since the tape was last indexed
+        let cleanedBefore =
+            let lastUse = Collections.Generic.Dictionary<CleanSite, int>()
+
+            sites
+            |> Array.mapi (fun i site ->
+                if indexedBefore i then lastUse.Clear()
+
+                match site with
+                | None -> None
+                | Some c ->
+                    let warning =
+                        match lastUse.TryGetValue c with
+                        | true, j ->
+                            Some(
+                                sprintf "Clean %d,%d:%d was already used by print %d, and the tape hasn't been indexed since"
+                                    c.Row c.Col c.Index (j + 1)
+                            )
+                        | _ -> None
+
+                    lastUse.[c] <- i
+                    warning)
+
         let steps =
             transfers
             |> Array.mapi (fun i t ->
@@ -1504,7 +1527,8 @@ module PrintSim =
                          outOfStage tool "Pick" pick
                          outOfStage tool "Print" print
                          clean |> Option.bind (snd >> outOfStage tool "Clean")
-                         clean |> Option.bind (offTape r tool) ]
+                         clean |> Option.bind (offTape r tool)
+                         cleanedBefore.[i] ]
                        |> List.choose id) })
 
         let toolProblems =
