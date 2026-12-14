@@ -6,7 +6,6 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
-using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using XferHelper;
@@ -114,27 +113,55 @@ namespace XferSuite.Apps.InlinePositions
             }
         }
 
-        private string _Path;
+        private readonly string _Path;
         private Metro.Position[] _Raw; // gets split into data and missing
         private Metro.Position[] _Data; // gets split into pass and fail
         private Metro.Position[] _Missing;
         private Metro.Position[] _Pass;
         private Metro.Position[] _Fail;
-        List<string> _Prints = new List<string>();
+        private IDictionary<string, Metro.Position[]> _RawByPrint;
+        private IDictionary<string, Metro.Position[]> _PassByPrint;
+        readonly List<string> _Prints = new List<string>();
+
+        /// <summary>The data filter field for each quality column</summary>
+        private static readonly Dictionary<string, string> QualityFilterFields = new Dictionary<string, string>
+        {
+            { "Target_Score", "TScore" },
+            { "Target_Contrast", "TContrast" },
+            { "Source_Score", "SScore" },
+            { "Source_Contrast", "SContrast" },
+        };
+
+        /// <summary>The quality columns the file has</summary>
+        private readonly string[] _Quality;
 
         public MetroGraphs(string path)
         {
             InitializeComponent();
-            ResizeEnd += MetroGraphs_ResizeEnd;
+            // Each print list entry has two lines of text, and the font grows with display scaling
+            PrintList.ItemHeight = Math.Max(PrintList.ItemHeight, 2 * PrintList.Font.Height + 6);
 
             _Path = path;
-            _Raw = Metro.data(_Path);
-            _ = InitializeData();
-        }
+            Metro.ReadResult result = Metro.read(_Path);
+            _Raw = result.Positions;
+            _Quality = result.Quality;
 
-        private void MetroGraphs_ResizeEnd(object sender, EventArgs e)
-        {
-            makeScatterPlot();
+            foreach (string column in _Quality)
+                Field.Items.Add(QualityFilterFields[column]);
+            AddPlotTypes();
+
+            _ = InitializeData();
+            Utility.ResizeRedraw.Attach(this, () =>
+            {
+                MakeScatterPlot();
+                MakePrintPlot();
+            });
+
+            if (result.Skipped > 0)
+                Shown += (sender, e) => MessageBox.Show(
+                    $"Skipped {result.Skipped} row{(result.Skipped == 1 ? "" : "s")} that could not be read. " +
+                    "The file may still be being written, or have damaged rows.",
+                    "XferSuite");
         }
 
         private bool InitializeData()
@@ -143,20 +170,14 @@ namespace XferSuite.Apps.InlinePositions
             _Data = _splitData.Item2;
             _Missing = _splitData.Item1;
 
-            string[] indices = Metro.prints(_Raw);
-            int printIdx = 1;
-            int posIdx = 0;
-            foreach (string index in indices)
-            {
+            // Rebuild the print list from scratch so filtered-out prints don't linger
+            _Prints.Clear();
+            foreach (string index in Metro.prints(_Raw))
                 if (!_Prints.Contains(index))
-                {
                     _Prints.Add(index);
-                    printIdx += 1;
-                }
-                _Raw[posIdx].PrintNum = printIdx;
-                posIdx += 1;
-            }
 
+            _RawByPrint = Metro.groupByPrint(_Raw);
+            ResetPrintList();
             MakePlots();
 
             return true;
@@ -165,19 +186,21 @@ namespace XferSuite.Apps.InlinePositions
         private void MakePlots()
         {
             Metro.rescore(_Data, ThresholdX, ThresholdY, 0, 0);
-            makeScatterPlot();
-            makeErrorScatterPlot();
-            makeHistograms();
-            makeErrorPlots();
-            makeSigmaPlots();
-            makeYieldPlot();
+            MakeScatterPlot();
+            MakeErrorScatterPlot();
+            MakeHistograms();
+            MakeErrorPlots();
+            MakeSigmaPlots();
+            MakeYieldPlot();
+            MakePrintPlot();
         }
 
-        private void makeScatterPlot()
+        private void MakeScatterPlot()
         {
             Tuple<Metro.Position[], Metro.Position[]> _scoredData = Metro.failData(_Data);
             _Pass = _scoredData.Item2;
             _Fail = _scoredData.Item1;
+            _PassByPrint = Metro.groupByPrint(_Pass);
 
             PlotModel scatter = new PlotModel() { TitleFontSize = 15 };
             double[] passX = Metro.xPos(_Pass);
@@ -207,6 +230,33 @@ namespace XferSuite.Apps.InlinePositions
             }
             scatter.Series.Add(missingSeries);
 
+            AddPositionAxes(scatter, scatterPlot);
+            scatter.Title = string.Format("{0} Pass   {1} Fail   {2} Missing", _scoredData.Item2.Length, _scoredData.Item1.Length, _Missing.Length);
+            scatterPlot.Model = scatter;
+        }
+
+        /// <summary>
+        /// Adds X and Y position axes that fit the positions that weren't missing, with the
+        /// same scale on both, so the wafer isn't stretched to the shape of the plot
+        /// </summary>
+        private void AddPositionAxes(PlotModel model, PlotView view)
+        {
+            var xPositions = Metro.xPos(_Data);
+            var yPositions = Metro.yPos(_Data);
+            // Fall back to a default range when every position is missing or filtered out
+            var xMin = xPositions.Length > 0 ? xPositions.Min() - 1 : -1;
+            var xMax = xPositions.Length > 0 ? xPositions.Max() + 1 : 1;
+            var yMin = yPositions.Length > 0 ? yPositions.Min() - 1 : -1;
+            var yMax = yPositions.Length > 0 ? yPositions.Max() + 1 : 1;
+            AddPositionAxes(model, view, xMin, xMax, yMin, yMax);
+        }
+
+        /// <summary>
+        /// Adds X and Y position axes that show at least the given range, widened in one
+        /// direction so both have the same scale on the plot
+        /// </summary>
+        private static void AddPositionAxes(PlotModel model, PlotView view, double xMin, double xMax, double yMin, double yMax)
+        {
             LinearAxis myXaxis = new LinearAxis()
             {
                 Position = AxisPosition.Bottom,
@@ -229,14 +279,8 @@ namespace XferSuite.Apps.InlinePositions
                 Title = "Y Position (mm)"
             };
 
-            var xPositions = Metro.xPos(_Data);
-            var yPositions = Metro.yPos(_Data);
-            var xMin = xPositions.Min() - 1;
-            var xMax = xPositions.Max() + 1;
-            var yMin = yPositions.Min() - 1;
-            var yMax = yPositions.Max() + 1;
-
-            double plotAspectRatio = (double)scatterPlot.Width / scatterPlot.Height;
+            // A view that isn't laid out yet has no size, so use a square plot instead of dividing by zero
+            double plotAspectRatio = view.Width > 0 && view.Height > 0 ? (double)view.Width / view.Height : 1;
             double dataAspectRatio = (xMax - xMin) / (yMax - yMin);
 
             if (dataAspectRatio > plotAspectRatio)
@@ -259,13 +303,11 @@ namespace XferSuite.Apps.InlinePositions
             myYaxis.Minimum = yMin;
             myYaxis.Maximum = yMax;
 
-            scatter.Axes.Add(myXaxis);
-            scatter.Axes.Add(myYaxis);
-            scatter.Title = string.Format("{0} Pass   {1} Fail   {2} Missing", _scoredData.Item2.Length, _scoredData.Item1.Length, _Missing.Length);
-            scatterPlot.Model = scatter;
+            model.Axes.Add(myXaxis);
+            model.Axes.Add(myYaxis);
         }
 
-        private void makeErrorScatterPlot()
+        private void MakeErrorScatterPlot()
         {
             PlotModel errorScatter = new PlotModel() { TitleFontSize = 15 };
             double[] errorX = Metro.xError(_Pass);
@@ -291,26 +333,31 @@ namespace XferSuite.Apps.InlinePositions
             errorScatter.Axes.Add(myXaxis);
             errorScatter.Axes.Add(myYaxis);
 
-            float FYld = _Pass.Length / (float) _Raw.Length;
-            float PYld = (_Pass.Length + _Fail.Length) / (float) _Raw.Length;
-            errorScatter.Title = string.Format("Func. Yield: {0}   Print Yield: {1}", FYld.ToString("p"), PYld.ToString("p"));
+            if (_Raw.Length == 0)
+                errorScatter.Title = "No data";
+            else
+            {
+                float FYld = _Pass.Length / (float) _Raw.Length;
+                float PYld = (_Pass.Length + _Fail.Length) / (float) _Raw.Length;
+                errorScatter.Title = string.Format("Func. Yield: {0}   Print Yield: {1}", FYld.ToString("p"), PYld.ToString("p"));
+            }
             errorScatterPlot.Model = errorScatter;
         }
 
-        private void makeHistograms()
+        private void MakeHistograms()
         {
             PlotModel histogramX = new PlotModel() { TitleFontSize = 15 };       
             double[] dataX = Metro.xError(_Pass);
-            histogramX.Series.Add(makeHistogram(dataX));
-            histogramX.Series.Add(makeHistStatBars(dataX));
-            histogramX.Series.Add(makeNormDistribution(dataX));
+            histogramX.Series.Add(MakeHistogram(dataX));
+            histogramX.Series.Add(MakeHistStatBars(dataX));
+            histogramX.Series.Add(MakeNormDistribution(dataX));
             histogramX.Title = string.Format("Median: {0} micron   3Sigma: {1}", Stats.median(dataX), Stats.threeSig(dataX));
             
             PlotModel histogramY = new PlotModel() { TitleFontSize = 15 };
             double[] dataY = Metro.yError(_Pass);
-            histogramY.Series.Add(makeHistogram(dataY));
-            histogramY.Series.Add(makeHistStatBars(dataY));
-            histogramY.Series.Add(makeNormDistribution(dataY));
+            histogramY.Series.Add(MakeHistogram(dataY));
+            histogramY.Series.Add(MakeHistStatBars(dataY));
+            histogramY.Series.Add(MakeNormDistribution(dataY));
             histogramY.Title = string.Format("Median: {0} micron   3Sigma: {1}", Stats.median(dataY), Stats.threeSig(dataY));
 
             LinearAxis myXaxis1 = new LinearAxis()
@@ -349,7 +396,7 @@ namespace XferSuite.Apps.InlinePositions
             histogramPlotY.Model = histogramY;
         }
 
-        private HistogramSeries makeHistogram(double[] data)
+        private HistogramSeries MakeHistogram(double[] data)
         {
             HistogramSeries histogramSeries = new HistogramSeries() { FillColor = OxyColors.DarkBlue };
             try
@@ -365,7 +412,7 @@ namespace XferSuite.Apps.InlinePositions
             return histogramSeries;
         }
 
-        private RectangleBarSeries makeHistStatBars(double[] data)
+        private RectangleBarSeries MakeHistStatBars(double[] data)
         {
             RectangleBarSeries barSeries = new RectangleBarSeries() { StrokeThickness = 3, StrokeColor = OxyColors.LightSeaGreen };
             double threeSig = Stats.threeSig(data);
@@ -375,15 +422,23 @@ namespace XferSuite.Apps.InlinePositions
             return barSeries;
         }
 
-        private LineSeries makeNormDistribution(double[] data)
+        private LineSeries MakeNormDistribution(double[] data)
         {
             LineSeries lineSeries = new LineSeries() { StrokeThickness = 3, Color = OxyColors.LightGreen };
             try
             {
-                for (double i = data.Min(); i < data.Max(); i += 0.01)
-                {
-                    lineSeries.Points.Add(new DataPoint(i, Stats.normVal(data, i)));
-                }
+                double min = data.Min();
+                double max = data.Max();
+                // Keep the 0.01 step for normal data, but widen it so outliers can't create millions of points
+                const int maxPoints = 2000;
+                double step = Math.Max(0.01, (max - min) / maxPoints);
+                List<double> points = new List<double>();
+                for (double i = min; i < max; i += step)
+                    points.Add(i);
+                // Build the distribution once rather than once per point
+                double[] densities = Stats.normDensities(data, points.ToArray());
+                for (int idx = 0; idx < points.Count; idx++)
+                    lineSeries.Points.Add(new DataPoint(points[idx], densities[idx]));
             }
             catch (Exception)
             {
@@ -392,15 +447,15 @@ namespace XferSuite.Apps.InlinePositions
             return lineSeries;
         }
 
-        private void makeErrorPlots()
+        private void MakeErrorPlots()
         {
             PlotModel boxplotX = new PlotModel() { TitleFontSize = 15 };
-            BoxPlotSeries[] plotsX = makeBoxPlot("X");
+            BoxPlotSeries[] plotsX = MakeBoxPlot("X");
             boxplotX.Series.Add(plotsX[0]);
             boxplotX.Series.Add(plotsX[1]);
 
             PlotModel boxplotY = new PlotModel() { TitleFontSize = 15 };
-            BoxPlotSeries[] plotsY = makeBoxPlot("Y");
+            BoxPlotSeries[] plotsY = MakeBoxPlot("Y");
             boxplotY.Series.Add(plotsY[0]);
             boxplotY.Series.Add(plotsY[1]);
 
@@ -442,7 +497,7 @@ namespace XferSuite.Apps.InlinePositions
             errorBoxplotY.Model = boxplotY;
         }
 
-        private BoxPlotSeries[] makeBoxPlot(string axis)
+        private BoxPlotSeries[] MakeBoxPlot(string axis)
         {
             BoxPlotSeries Red = new BoxPlotSeries() { Fill = OxyColors.Red };
             BoxPlotSeries Green = new BoxPlotSeries() { Fill = OxyColors.Green };
@@ -452,11 +507,11 @@ namespace XferSuite.Apps.InlinePositions
                 double[] data = new double[_Raw.Length];
                 if (axis == "X")
                 {
-                    data = Metro.xError(Metro.getPrint(print, _Pass));
+                    data = Metro.xError(Metro.printFrom(_PassByPrint, print));
                 }
                 else if (axis == "Y")
                 {
-                    data = Metro.yError(Metro.getPrint(print, _Pass));
+                    data = Metro.yError(Metro.printFrom(_PassByPrint, print));
                 }
                 if (data.Length == 0)
                 {
@@ -481,16 +536,16 @@ namespace XferSuite.Apps.InlinePositions
             return new BoxPlotSeries[] { Red, Green };
         }
 
-        private void makeSigmaPlots()
+        private void MakeSigmaPlots()
         {
             PlotModel sigmaX = new PlotModel() { TitleFontSize = 15 };
-            ScatterSeries[] sigmaScattersX = makeSigmaScatter("X");
+            ScatterSeries[] sigmaScattersX = MakeSigmaScatter("X");
             sigmaX.Series.Add(sigmaScattersX[0]);
             sigmaX.Series.Add(sigmaScattersX[1]);
             sigmaX.Series.Add(sigmaScattersX[2]);
 
             PlotModel sigmaY = new PlotModel() { TitleFontSize = 15 };
-            ScatterSeries[] sigmaScattersY = makeSigmaScatter("Y");
+            ScatterSeries[] sigmaScattersY = MakeSigmaScatter("Y");
             sigmaY.Series.Add(sigmaScattersY[0]);
             sigmaY.Series.Add(sigmaScattersY[1]);
             sigmaY.Series.Add(sigmaScattersY[2]);
@@ -533,7 +588,7 @@ namespace XferSuite.Apps.InlinePositions
             sigmaPlotY.Model = sigmaY;
         }
 
-        private ScatterSeries[] makeSigmaScatter(string axis)
+        private ScatterSeries[] MakeSigmaScatter(string axis)
         {
             ScatterSeries Green = new ScatterSeries() {MarkerSize = 3, MarkerType = MarkerType.Circle, MarkerFill = OxyColors.Green };
             ScatterSeries Red = new ScatterSeries() {MarkerSize = 3, MarkerType = MarkerType.Circle, MarkerFill = OxyColors.Red };
@@ -544,11 +599,11 @@ namespace XferSuite.Apps.InlinePositions
                 double[] data = new double[_Raw.Length];
                 if (axis == "X")
                 {
-                    data = Metro.xError(Metro.getPrint(print, _Pass));
+                    data = Metro.xError(Metro.printFrom(_PassByPrint, print));
                 }
                 else if (axis == "Y")
                 {
-                    data = Metro.yError(Metro.getPrint(print, _Pass));
+                    data = Metro.yError(Metro.printFrom(_PassByPrint, print));
                 }
                 if (data.Length == 0)
                 {
@@ -577,7 +632,7 @@ namespace XferSuite.Apps.InlinePositions
             return new ScatterSeries[] { RedOut, Red, Green };
         }
 
-        private void makeYieldPlot()
+        private void MakeYieldPlot()
         {
             PlotModel yield = new PlotModel() { TitleFontSize = 15 };
 
@@ -587,13 +642,9 @@ namespace XferSuite.Apps.InlinePositions
 
             foreach (string print in _Prints)
             {
-                int FYld = Metro.getPrint(print, _Pass).Length;
-                if (FYld == 0)
-                {
-                    continue;
-                }
-
-                double yld = (FYld / (float) Metro.getPrint(print, _Raw).Length) * 100;
+                // Prints with 0% functional yield are still plotted (in red) so the worst prints are visible
+                int FYld = Metro.printFrom(_PassByPrint, print).Length;
+                double yld = (FYld / (float) Metro.printFrom(_RawByPrint, print).Length) * 100;
                 yieldList.Add(yld);
                 if (yld < TargetYield)
                 {
@@ -639,7 +690,7 @@ namespace XferSuite.Apps.InlinePositions
             yieldPlot.Model = yield;
         }
 
-        private void btnSaveSummary_Click(object sender, EventArgs e)
+        private void BtnSaveSummary_Click(object sender, EventArgs e)
         {
             using (SaveFileDialog saveFileDialog = new SaveFileDialog())
             {
@@ -650,93 +701,55 @@ namespace XferSuite.Apps.InlinePositions
                 saveFileDialog.FileName = Text.Replace(".txt", "Summary");
                 if (saveFileDialog.ShowDialog() == DialogResult.OK)
                 {
-                    Bitmap output = ComposeSummary();
-                    output.Save(saveFileDialog.FileName);
+                    using (Bitmap output = ComposeSummary())
+                        output.Save(saveFileDialog.FileName);
                 }
             }
         }
 
         /// <summary>
-        /// Hacky way of making a big report from all the plots
+        /// One image of the main plots: a row each of scatter, histogram and sigma plots,
+        /// then the yield plot across the bottom. The plots are named here, so moving or
+        /// adding tabs doesn't change the summary.
         /// </summary>
         private Bitmap ComposeSummary()
         {
-            Size size = new Size(0, 0);
+            PlotView[][] rows =
+            {
+                new[] { scatterPlot, errorScatterPlot },
+                new[] { histogramPlotX, histogramPlotY },
+                new[] { sigmaPlotX, sigmaPlotY },
+            };
 
-            foreach (TabPage page in tabControl.TabPages)
-                foreach (TableLayoutPanel tlp in page.Controls.OfType<TableLayoutPanel>())
-                    foreach (PlotView plot in tlp.Controls.OfType<PlotView>())
-                        if (!(plot.Tag == null))
-                        {
-                            if (plot.Width > size.Width)
-                                size = new Size(plot.Width, size.Height);
-                            if (plot.Height > size.Height)
-                                size = new Size(size.Width, plot.Height);
-                        }
+            // Each cell is as big as the largest scatter or histogram plot on screen
+            PlotView[] sizedBy = { scatterPlot, errorScatterPlot, histogramPlotX, histogramPlotY };
+            Size size = new Size(sizedBy.Max(p => p.Width), sizedBy.Max(p => p.Height));
+            int width = size.Width * 2;
+            int height = size.Height * (rows.Length + 1);
 
-            Bitmap bmp = new Bitmap(size.Width * 2, size.Height * 4);
-
-            int pageIDX = 0;
-            int i = 0;
-            int j = 0;
-
+            Bitmap bmp = new Bitmap(width, height);
             using (Graphics g = Graphics.FromImage(bmp))
             {
-                g.FillRectangle(new SolidBrush(Color.White), new Rectangle(0, 0, size.Width * 2, size.Height * 4));
+                g.FillRectangle(Brushes.White, new Rectangle(0, 0, width, height));
 
-                foreach (TabPage page in tabControl.TabPages)
-                {
-                    if (pageIDX < 4 && pageIDX != 2) // Don't wan't boxplot
-                    {
-                        foreach (TableLayoutPanel tlp in page.Controls.OfType<TableLayoutPanel>())
-                        {
-                            foreach (PlotView plot in tlp.Controls.OfType<PlotView>())
-                            {
-                                var pngExporter = new PngExporter { Width = size.Width, Height = size.Height };
-                                g.DrawImage(pngExporter.ExportToBitmap(plot.Model), new Rectangle(i * size.Width, j * size.Height, size.Width, size.Height),
-                                    new Rectangle(0, 0, size.Width, size.Height), GraphicsUnit.Pixel);
+                for (int j = 0; j < rows.Length; j++)
+                    for (int i = 0; i < rows[j].Length; i++)
+                        DrawPlot(g, rows[j][i], new Rectangle(i * size.Width, j * size.Height, size.Width, size.Height));
 
-                                i += 1;
-                                if (i == 2)
-                                {
-                                    i = 0;
-                                    j += 1;
-                                }
-                            }
-                        }
-                    }
-                    else if (pageIDX == 4) // Yield plot
-                    {
-                        foreach (PlotView plot in page.Controls.OfType<PlotView>()) // There is only one
-                        {
-                            var pngExporter = new PngExporter { Width = size.Width * 2, Height = size.Height };
-                            g.DrawImage(pngExporter.ExportToBitmap(plot.Model), new Rectangle(0, j * size.Height, size.Width * 2, size.Height),
-                                new Rectangle(0, 0, size.Width * 2, size.Height), GraphicsUnit.Pixel);
-                        }
-                    }
-
-                    pageIDX++;
-                }
+                DrawPlot(g, yieldPlot, new Rectangle(0, rows.Length * size.Height, width, size.Height));
             }
 
             return bmp;
         }
 
-        private void btnShowFingerprintPlots_Click(object sender, EventArgs e)
+        private static void DrawPlot(Graphics g, PlotView plot, Rectangle cell)
         {
-            Form form = new Fingerprinting(Metro.data(_Path)) { Text = new FileInfo(_Path).Name };
-            form.Activated += MainMenu.Form_Activated;
-            form.Show();
+            var pngExporter = new PngExporter { Width = cell.Width, Height = cell.Height };
+            using (Bitmap plotImage = pngExporter.ExportToBitmap(plot.Model))
+                g.DrawImage(plotImage, cell, new Rectangle(0, 0, cell.Width, cell.Height), GraphicsUnit.Pixel);
         }
 
-        private void btnShowAnglePlots_Click(object sender, EventArgs e)
-        {
-            Form form = new Angleprinting(Metro.data(_Path)) { Text = new FileInfo(_Path).Name };
-            form.Activated += MainMenu.Form_Activated;
-            form.Show();
-        }
-
-        private void btnApplyDataFilters_Click(object sender, EventArgs e)
+        private void BtnApplyDataFilters_Click(object sender, EventArgs e)
         {
             try
             {

@@ -3,8 +3,8 @@ ___
 ### Inlinepositions
 Automatic graphical and statistical data parsing for Inlinepositions files.
 ___
-### XYZ Scan
-Load a HeightSensorLog.txt file and click on scans to see their graphical and statistical representation.
+### Print Cycle Simulation
+Load an XferPrint recipe and a transfer map or cycle file, then step through the prints to see where each one picks, prints and cleans.
 ___
 ### SEYR Parser
 Load a SEYR report to conert raw data into yields.

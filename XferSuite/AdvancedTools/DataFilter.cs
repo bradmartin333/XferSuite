@@ -50,7 +50,7 @@ namespace XferSuite.AdvancedTools
         private string Header = null;
         private string LastEntry = string.Empty;
         private List<(int, string[])> Data = new List<(int, string[])>();
-        private List<(int, string[])> DataRemainder = new List<(int, string[])>();
+        private readonly List<(int, string[])> DataRemainder = new List<(int, string[])>();
         private List<(int, string[])> DataSubset = new List<(int, string[])>();
         private List<bool> NumberColumn = new List<bool>();
 
@@ -161,14 +161,11 @@ namespace XferSuite.AdvancedTools
                         EvaluateIf(cp.Args.ToArray(), cp.Command);
                     break;
                 case Commands.EVAL:
-                    int EcolNum;
-                    Evaluators Eenum;
-                    float Ecrit;
-                    if (!int.TryParse(cp.Args[0], out EcolNum))
+                    if (!int.TryParse(cp.Args[0], out int EcolNum))
                         RTB.Text += "Invalid eval command (Bad column number)\n";
-                    else if (!Enum.TryParse(cp.Args[1], out Eenum))
+                    else if (!Enum.TryParse(cp.Args[1], out Evaluators Eenum))
                         RTB.Text += $"Invalid eval command (Valid keys are {string.Join(", ", Enum.GetNames(typeof(Evaluators)))})\n";
-                    else if (!float.TryParse(cp.Args[2], out Ecrit))
+                    else if (!float.TryParse(cp.Args[2], out float Ecrit))
                         RTB.Text += "Invalid eval command (Bad criteria)\n";
                     else if (!NumberColumn[EcolNum])
                         RTB.Text += "Selected eval column is not a number column\n";
@@ -176,14 +173,11 @@ namespace XferSuite.AdvancedTools
                         EvaluateEval(EcolNum, Eenum, Ecrit);
                     break;
                 case Commands.OPER:
-                    int OcolNum;
-                    Operators Oenum;
-                    float Ocrit;
-                    if (!int.TryParse(cp.Args[0], out OcolNum))
+                    if (!int.TryParse(cp.Args[0], out int OcolNum))
                         RTB.Text += "Invalid oper command (Bad column number)\n";
-                    else if (!Enum.TryParse(cp.Args[1], out Oenum))
+                    else if (!Enum.TryParse(cp.Args[1], out Operators Oenum))
                         RTB.Text += $"Invalid oper command (Valid keys are {string.Join(", ", Enum.GetNames(typeof(Operators)))})\n";
-                    else if (!float.TryParse(cp.Args[2], out Ocrit))
+                    else if (!float.TryParse(cp.Args[2], out float Ocrit))
                         RTB.Text += "Invalid oper command (Bad criteria)\n";
                     else if (!NumberColumn[OcolNum])
                         RTB.Text += "Selected oper column is not a number column\n";

@@ -31,7 +31,7 @@ namespace XferSuite
         {
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(MainMenu));
             this.tableLayoutPanel = new System.Windows.Forms.TableLayoutPanel();
-            this.btnXYZplotter = new System.Windows.Forms.Button();
+            this.btnPrintSim = new System.Windows.Forms.Button();
             this.btnInlinepositions = new System.Windows.Forms.Button();
             this.btnParseSEYR = new System.Windows.Forms.Button();
             this.btnCameraViewer = new System.Windows.Forms.Button();
@@ -47,7 +47,7 @@ namespace XferSuite
             this.tableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 33.33333F));
             this.tableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 33.33333F));
             this.tableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 20F));
-            this.tableLayoutPanel.Controls.Add(this.btnXYZplotter, 1, 0);
+            this.tableLayoutPanel.Controls.Add(this.btnPrintSim, 1, 0);
             this.tableLayoutPanel.Controls.Add(this.btnInlinepositions, 0, 0);
             this.tableLayoutPanel.Controls.Add(this.btnParseSEYR, 2, 0);
             this.tableLayoutPanel.Controls.Add(this.btnCameraViewer, 0, 1);
@@ -64,24 +64,24 @@ namespace XferSuite
             this.tableLayoutPanel.Size = new System.Drawing.Size(338, 170);
             this.tableLayoutPanel.TabIndex = 0;
             // 
-            // btnXYZplotter
+            // btnPrintSim
             // 
-            this.btnXYZplotter.AccessibleName = "XYZ Plotter";
-            this.btnXYZplotter.BackgroundImage = ((System.Drawing.Image)(resources.GetObject("btnXYZplotter.BackgroundImage")));
-            this.btnXYZplotter.BackgroundImageLayout = System.Windows.Forms.ImageLayout.Zoom;
-            this.btnXYZplotter.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.btnXYZplotter.FlatAppearance.BorderSize = 0;
-            this.btnXYZplotter.FlatAppearance.MouseDownBackColor = System.Drawing.Color.LawnGreen;
-            this.btnXYZplotter.FlatAppearance.MouseOverBackColor = System.Drawing.Color.PaleGreen;
-            this.btnXYZplotter.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnXYZplotter.Location = new System.Drawing.Point(122, 10);
-            this.btnXYZplotter.Margin = new System.Windows.Forms.Padding(10);
-            this.btnXYZplotter.Name = "btnXYZplotter";
-            this.btnXYZplotter.Size = new System.Drawing.Size(92, 65);
-            this.btnXYZplotter.TabIndex = 4;
-            this.btnXYZplotter.Tag = "1";
-            this.btnXYZplotter.UseVisualStyleBackColor = true;
-            this.btnXYZplotter.Click += new System.EventHandler(this.Btn_Click);
+            this.btnPrintSim.AccessibleName = "Print Cycle Simulation";
+            this.btnPrintSim.BackgroundImage = ((System.Drawing.Image)(resources.GetObject("btnPrintSim.BackgroundImage")));
+            this.btnPrintSim.BackgroundImageLayout = System.Windows.Forms.ImageLayout.Zoom;
+            this.btnPrintSim.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.btnPrintSim.FlatAppearance.BorderSize = 0;
+            this.btnPrintSim.FlatAppearance.MouseDownBackColor = System.Drawing.Color.LawnGreen;
+            this.btnPrintSim.FlatAppearance.MouseOverBackColor = System.Drawing.Color.PaleGreen;
+            this.btnPrintSim.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnPrintSim.Location = new System.Drawing.Point(122, 10);
+            this.btnPrintSim.Margin = new System.Windows.Forms.Padding(10);
+            this.btnPrintSim.Name = "btnPrintSim";
+            this.btnPrintSim.Size = new System.Drawing.Size(92, 65);
+            this.btnPrintSim.TabIndex = 4;
+            this.btnPrintSim.Tag = "1";
+            this.btnPrintSim.UseVisualStyleBackColor = true;
+            this.btnPrintSim.Click += new System.EventHandler(this.Btn_Click);
             // 
             // btnInlinepositions
             // 
@@ -203,7 +203,7 @@ namespace XferSuite
         private System.Windows.Forms.Button btnInlinepositions;
         private System.Windows.Forms.Button btnAdvancedTools;
         private System.Windows.Forms.Button btnParseSEYR;
-        private System.Windows.Forms.Button btnXYZplotter;
+        private System.Windows.Forms.Button btnPrintSim;
         public System.Windows.Forms.TableLayoutPanel tableLayoutPanel;
         private System.Windows.Forms.Button btnCameraViewer;
         public System.Windows.Forms.Button btnSettings;

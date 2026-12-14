@@ -9,7 +9,7 @@ namespace XferSuite
     public partial class MainMenu : Form
     {
         public static int MajorVersion = 4;
-        public static int MinorVerson = 11;
+        public static int MinorVerson = 12;
         public static readonly Settings Settings = new Settings();
 
         public MainMenu()
@@ -27,6 +27,7 @@ namespace XferSuite
         {
             foreach (Apps.Camera.CameraViewer cameraViewer in Application.OpenForms.OfType<Apps.Camera.CameraViewer>())
                 cameraViewer.EndStream();
+            base.OnFormClosing(e);
         }
 
         private void Btn_Click(object sender, EventArgs e)
@@ -46,9 +47,6 @@ namespace XferSuite
                 case 0:
                     path = OpenFile("Open an Inlinepositions File", "txt file (*.txt)|*.txt");
                     break;
-                case 1:
-                    path = OpenFile("Open a HeightSensorLog File", "txt file (*.txt)|*.txt");
-                    break;
                 case 2:
                     path = OpenFile("Open a SEYRUP file", "SEYRUP file (*.seyrup)|*.seyrup");
                     break;
@@ -60,7 +58,7 @@ namespace XferSuite
 
         private void CreateForm(int idx, string path)
         {
-            Form form = new Form();
+            Form form;
             switch (idx)
             {
                 case 0:
@@ -73,8 +71,8 @@ namespace XferSuite
                 case 1:
                     using (new Utility.HourGlass())
                     {
-                        if (!VerifyPath(path, idx)) return;
-                        form = new Apps.XYZplotter.Plotter(path);
+                        // Opens on the demo; the window's buttons open real files
+                        form = new Apps.PrintSim.PrintSimulator();
                     }
                     break;
                 case 2:
@@ -157,9 +155,6 @@ namespace XferSuite
                 case 0:
                     result = Metro.verify(path);
                     break;
-                case 1:
-                    result = Zed.verify(path);
-                    break;
                 default:
                     break;
             }
@@ -173,7 +168,10 @@ namespace XferSuite
                 case 2:
                     return true;
                 default:
-                    MessageBox.Show("Invalid file", "XferSuite");
+                    string[] missing = idx == 0 ? Metro.missingColumns(path) : new string[0];
+                    MessageBox.Show(missing.Length > 0
+                        ? "Invalid file\n\nMissing columns: " + string.Join(", ", missing)
+                        : "Invalid file", "XferSuite");
                     return false;
             }
         }

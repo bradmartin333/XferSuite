@@ -182,14 +182,14 @@ namespace XferSuite.Apps.SEYR
 
         private Label TLPLabel(string txt, bool percentage = false)
         {
-            Label lbl = new Label()
+            Label lbl = new Label
             {
                 Text = txt,
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleCenter,
                 AutoSize = true,
+                Font = percentage ? PS.YieldFont : PS.RCFont
             };
-            lbl.Font = percentage ? PS.YieldFont : PS.RCFont;
             return lbl;
         }
 
