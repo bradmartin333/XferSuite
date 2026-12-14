@@ -401,6 +401,16 @@ let ``a clean on a site already used since the last tape index is flagged`` () =
     )
 
 [<Fact>]
+let ``reused clean sites are not flagged when the tape layout is unknown`` () =
+    let site = Some { Row = 1; Col = 1; Index = 1 }
+    let map = mapOf [| transfer 1 site; transfer 2 site |] 2
+    let noTape = { tool with Tape = None }
+
+    for t in [ None; Some noTape ] do
+        let steps, _ = simulate recipe t map
+        Assert.DoesNotContain(steps |> Seq.collect cleanWarnings, fun w -> w.Contains "already used")
+
+[<Fact>]
 let ``auto cleans that start over after a tape index are not flagged`` () =
     let steps, _ =
         simulate recipe (Some tool) (mapOf (Array.init 50 (fun i -> transfer (i + 1) None)) 1)

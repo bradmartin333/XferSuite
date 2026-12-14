@@ -1483,7 +1483,8 @@ module PrintSim =
                 | true, None, Some l -> Some(autoCleanSite l autoNumber.[i])
                 | true, None, None -> None)
 
-        // Flags a clean on a site that an earlier clean used since the tape was last indexed
+        // Flags a clean on a site that an earlier clean used since the tape was last indexed.
+        // Without the tape layout, when the tape is indexed isn't known, so reuse isn't checked.
         let cleanedBefore =
             let lastUse = Collections.Generic.Dictionary<CleanSite, int>()
 
@@ -1492,8 +1493,7 @@ module PrintSim =
                 if indexedBefore i then lastUse.Clear()
 
                 match site with
-                | None -> None
-                | Some c ->
+                | Some c when layout.IsSome ->
                     let warning =
                         match lastUse.TryGetValue c with
                         | true, j ->
@@ -1504,7 +1504,8 @@ module PrintSim =
                         | _ -> None
 
                     lastUse.[c] <- i
-                    warning)
+                    warning
+                | _ -> None)
 
         let steps =
             transfers
