@@ -394,6 +394,17 @@ let ``rescore fails positions outside the threshold around the offset`` () =
     Assert.Equal<string []>([| "PASS"; "PASS"; "FAIL" |], data |> Array.map (fun p -> p.Aln))
 
 [<Fact>]
+let ``rescore fails positions with a missing error, like within`` () =
+    let data =
+        [| position 0.0 0.0 nan 0.0
+           position 0.0 0.0 0.0 nan
+           position 0.0 0.0 0.0 0.0 |]
+
+    Metro.rescore data 2.0 2.0 0.0 0.0
+    Assert.Equal<string []>([| "FAIL"; "FAIL"; "PASS" |], data |> Array.map (fun p -> p.Aln))
+    Assert.Equal(1, (Metro.within 2.0 2.0 0.0 0.0 data).Length)
+
+[<Fact>]
 let ``within keeps the positions rescore passes, without changing them`` () =
     let data =
         [| { (position 0.0 0.0 0.0015 0.0) with Num = 1 }

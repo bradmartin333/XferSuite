@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - In Print Cycle Simulation, zoomed-in chiplets now show as picked when the recipe's regions and clusters have the same pitch and the map names the location by the other one.
+- In Inline Positions, a position with a missing X or Y error now fails instead of passing, so it no longer turns the histogram and box plot statistics into NaN.
 
 ## [4.12] - 2026-12-11
 

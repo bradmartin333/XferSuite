@@ -479,14 +479,15 @@ module Metro =
         |> Statistics.StandardDeviation
         |> fun x -> x * 3.0
 
-    /// <summary>Update PASS or FAIL state of position array based on new threshold</summary>
+    /// <summary>Update PASS or FAIL state of position array based on new threshold.
+    /// A position with a missing (NaN) error fails.</summary>
     let rescore (data: Position []) (thresholdX: float) (thresholdY: float) (offsetX : float) (offsetY : float) =
         for x in data do
-            if (Math.Abs(x.XE - offsetX) > thresholdX / 1e3
-                || Math.Abs(x.YE - offsetY) > thresholdY / 1e3) then
-                x.Aln <- "FAIL"
-            else
+            if (Math.Abs(x.XE - offsetX) <= thresholdX / 1e3
+                && Math.Abs(x.YE - offsetY) <= thresholdY / 1e3) then
                 x.Aln <- "PASS"
+            else
+                x.Aln <- "FAIL"
 
     /// <returns>
     /// The positions whose error is within the thresholds (µm) around the offset (mm),
