@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Print Cycle Simulation no longer shows an "index was outside the bounds of the array" error when a recipe is opened after running the demo.
+
 ## [4.12] - 2026-12-11
 
 ### Added

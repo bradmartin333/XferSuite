@@ -496,6 +496,9 @@ namespace XferSuite.Apps.PrintSim
         {
             playTimer.Stop();
             btnPlay.Text = "Play";
+            // The list must not claim rows that the new steps don't have while the steps are swapped
+            listView.SelectedIndices.Clear();
+            listView.VirtualListSize = 0;
             if (_recipe != null && _map != null)
             {
                 var result = Sim.simulate(_recipe, _tool == null ? FSharpOption<Sim.Tool>.None : FSharpOption<Sim.Tool>.Some(_tool), _map);
@@ -1152,6 +1155,11 @@ namespace XferSuite.Apps.PrintSim
 
         private void ListView_RetrieveVirtualItem(object sender, RetrieveVirtualItemEventArgs e)
         {
+            if ((uint)e.ItemIndex >= (uint)_steps.Length)
+            {
+                e.Item = new ListViewItem(new string[5]);
+                return;
+            }
             var step = _steps[e.ItemIndex];
             var t = step.Transfer;
             string clean = step.Clean == null
@@ -1186,7 +1194,7 @@ namespace XferSuite.Apps.PrintSim
         /// </summary>
         private void ListView_DrawSubItem(object sender, DrawListViewSubItemEventArgs e)
         {
-            if (_steps[e.ItemIndex].Warnings.IsEmpty)
+            if ((uint)e.ItemIndex >= (uint)_steps.Length || _steps[e.ItemIndex].Warnings.IsEmpty)
             {
                 e.DrawDefault = true;
                 return;
