@@ -71,6 +71,22 @@ namespace XferSuite.Apps.PrintSim
             }
         }
 
+        private bool _SitesFromMap = true;
+        [
+            Category("User Parameters"),
+            Description("Outline only the source clusters the map picks from. When off, every source cluster in the recipe is outlined"),
+            DisplayName("Recipe Sites From Map")
+        ]
+        public bool SitesFromMap
+        {
+            get => _SitesFromMap;
+            set
+            {
+                _SitesFromMap = value;
+                MakePlot(false);
+            }
+        }
+
         private bool _ShowRecipeSites = true;
         [
             Category("User Parameters"),
@@ -115,6 +131,22 @@ namespace XferSuite.Apps.PrintSim
             set
             {
                 _ShowLegend = value;
+                MakePlot(false);
+            }
+        }
+
+        private bool _ShowSetupLegend = false;
+        [
+            Category("User Parameters"),
+            Description("Show the recipe, transfer map and tool config in the bottom right of the plot"),
+            DisplayName("Show Setup Legend")
+        ]
+        public bool ShowSetupLegend
+        {
+            get => _ShowSetupLegend;
+            set
+            {
+                _ShowSetupLegend = value;
                 MakePlot(false);
             }
         }
@@ -247,6 +279,22 @@ namespace XferSuite.Apps.PrintSim
         /// Prints done so far, from 0 to every step
         /// </summary>
         private int _done;
+
+        /// <summary>
+        /// How many prints the footprint series and the sets below hold, or -1 when they are stale.
+        /// Stepping forward by one print adds only that print.
+        /// </summary>
+        private int _drawn = -1;
+        private readonly HashSet<Sim.Pick> _drawnPicks = new HashSet<Sim.Pick>();
+        private readonly HashSet<Sim.Vec> _drawnPrints = new HashSet<Sim.Vec>();
+        private readonly HashSet<Sim.Vec> _drawnCleans = new HashSet<Sim.Vec>();
+        private readonly HashSet<Sim.Place> _drawnPlaces = new HashSet<Sim.Place>();
+
+        /// <summary>
+        /// The source clusters near the view, kept until the view or recipe changes
+        /// </summary>
+        private List<Sim.Pick> _viewClusters;
+        private Tuple<object, double, double, double, double> _viewClustersKey;
         private bool _selecting;
         private bool _chipletsHidden;
 
@@ -303,6 +351,10 @@ namespace XferSuite.Apps.PrintSim
             _xAxis.AxisChanged += (s, e) => QueueDetail();
             _yAxis.AxisChanged += (s, e) => QueueDetail();
 #pragma warning restore CS0618
+            // The margin around the axes matches the form and the plot area itself is white
+            _model.Background = Oxy(BackColor);
+            _model.PlotAreaBackground = OxyColors.White;
+            statusStrip.BackColor = Color.Gainsboro;
             plotView.Model = _model;
             SizeColumns();
             listView.OwnerDraw = true;
@@ -460,6 +512,9 @@ namespace XferSuite.Apps.PrintSim
         {
             playTimer.Stop();
             btnPlay.Text = "Play";
+            // The list must not claim rows that the new steps don't have while the steps are swapped
+            listView.SelectedIndices.Clear();
+            listView.VirtualListSize = 0;
             if (_recipe != null && _map != null)
             {
                 var result = Sim.simulate(_recipe, _tool == null ? FSharpOption<Sim.Tool>.None : FSharpOption<Sim.Tool>.Some(_tool), _map);
@@ -479,6 +534,7 @@ namespace XferSuite.Apps.PrintSim
             }
             _warningSteps = Enumerable.Range(0, _steps.Length).Where(i => !_steps[i].Warnings.IsEmpty).ToArray();
             _done = 0;
+            _drawn = -1;
             listView.SelectedIndices.Clear();
             trackBar.Maximum = _steps.Length;
             trackBar.Value = 0;
@@ -491,14 +547,14 @@ namespace XferSuite.Apps.PrintSim
         private void UpdateFileText()
         {
             var parts = new List<string>();
-            if (_recipe != null) parts.Add("Recipe " + _recipe.Name + (RecipeIsDemo ? " (demo)" : " (" + Path.GetFileName(_recipePath) + ")"));
             if (_map != null)
                 parts.Add(string.Format("Map {0}: {1} transfers{2}", MapIsDemo ? "demo" : Path.GetFileName(_mapPath), _map.Transfers.Length,
                     _map.LoopCount > 1 ? " x " + _map.LoopCount + " loops" : ""));
             parts.Add(_tool == null ? "No tool config" : "Tool " + _tool.Name + (ToolIsDemo ? " (demo)" : ""));
             lblFiles.Text = string.Join("   |   ", parts);
             lblFiles.ToolTipText = string.Join("\n", new[] { _recipePath, _mapPath, _toolPath }.Where(p => p != null));
-            Text = _recipe == null ? "Print Cycle Simulation" : "Print Cycle Simulation - " + _recipe.Name;
+            Text = _recipe == null ? "Print Cycle Simulation"
+                : "Print Cycle Simulation - " + (RecipeIsDemo ? _recipe.Name : Path.GetFileName(_recipePath));
         }
 
         private void UpdateWarningText()
@@ -543,12 +599,14 @@ namespace XferSuite.Apps.PrintSim
             {
                 LegendPosition = LegendPosition.TopLeft,
                 LegendPlacement = LegendPlacement.Inside,
-                LegendBackground = OxyColor.FromAColor(200, OxyColors.White),
+                LegendBackground = OxyColors.White,
                 LegendBorder = OxyColors.LightGray,
             });
 
             if (_tool != null) AddTool();
             if (_recipe != null && _ShowRecipeSites) AddRecipeSites();
+            var setup = SetupLines();
+            if (_ShowSetupLegend && setup.Length > 0) _model.Annotations.Add(new SetupLegend(setup));
 
             _pickSeries.FillColor = Oxy(_SourceColor, PickAlpha());
             _printSeries.FillColor = Oxy(_TargetColor, 180);
@@ -569,6 +627,54 @@ namespace XferSuite.Apps.PrintSim
 
             if (resetAxes) ResetView();
             UpdateProgress();
+        }
+
+        /// <summary>
+        /// The recipe file, map and tool the simulation is running, for the setup legend
+        /// </summary>
+        private string[] SetupLines()
+        {
+            var lines = new List<string>();
+            if (_recipe != null) lines.Add(RecipeIsDemo ? "Demo recipe" : Path.GetFileName(_recipePath));
+            if (_map != null)
+                lines.Add(string.Format("{0}, {1} transfers{2}", MapIsDemo ? "Demo map" : Path.GetFileName(_mapPath), _map.Transfers.Length,
+                    _map.LoopCount > 1 ? " x " + _map.LoopCount + " loops" : ""));
+            if (_tool != null)
+                lines.Add(_tool.Name != "" ? _tool.Name : ToolIsDemo ? "Demo tool" : Path.GetFileName(_toolPath));
+            return lines.ToArray();
+        }
+
+        /// <summary>
+        /// A box of text pinned to the bottom right of the plot area, whatever the zoom
+        /// </summary>
+        private class SetupLegend : Annotation
+        {
+            private const double Margin = 8;
+            private const double Padding = 5;
+            private readonly string[] _lines;
+
+            public SetupLegend(string[] lines)
+            {
+                _lines = lines;
+                Layer = AnnotationLayer.AboveSeries;
+            }
+
+            public override void Render(IRenderContext rc)
+            {
+                base.Render(rc);
+                string font = PlotModel.DefaultFont;
+                double size = PlotModel.DefaultFontSize;
+                var sizes = _lines.Select(l => rc.MeasureText(l, font, size)).ToArray();
+                double width = sizes.Max(s => s.Width) + 2 * Padding;
+                double lineHeight = sizes.Max(s => s.Height);
+                double height = lineHeight * _lines.Length + 2 * Padding;
+                var area = PlotModel.PlotArea;
+                var box = new OxyRect(area.Right - Margin - width, area.Bottom - Margin - height, width, height);
+                rc.DrawRectangle(box, OxyColors.White, OxyColors.LightGray, 1, EdgeRenderingMode.Automatic);
+                for (int i = 0; i < _lines.Length; i++)
+                    rc.DrawText(new ScreenPoint(box.Left + Padding, box.Top + Padding + i * lineHeight), _lines[i], OxyColors.Black,
+                        font, size, 400, 0, OxyPlot.HorizontalAlignment.Left, VerticalAlignment.Top);
+            }
         }
 
         private void ResetView()
@@ -618,10 +724,11 @@ namespace XferSuite.Apps.PrintSim
                     TextPosition = new DataPoint(range.X, range.Y),
                 });
             }
+            // The recipe knows the wafers it was taught on, so its sizes win over the config's
             if (_tool.SourceWafer != null)
-                AddWafer(_tool.SourceWafer.Value, _tool.SourceDiameter, Oxy(_SourceColor), "Source");
+                AddWafer(_tool.SourceWafer.Value, WaferDiameter(_recipe?.SourceWaferSize, _tool.SourceDiameter), Oxy(_SourceColor), "Source");
             if (_tool.TargetWafer != null)
-                AddWafer(_tool.TargetWafer.Value, _tool.TargetDiameter, Oxy(_TargetColor), "Target");
+                AddWafer(_tool.TargetWafer.Value, WaferDiameter(_recipe?.TargetWaferSize, _tool.TargetDiameter), Oxy(_TargetColor), "Target");
             if (_tool.Tape != null)
             {
                 var tape = _tool.Tape.Value;
@@ -642,6 +749,9 @@ namespace XferSuite.Apps.PrintSim
                 });
             }
         }
+
+        private static double WaferDiameter(FSharpOption<double> fromRecipe, double fromConfig) =>
+            FSharpOption<double>.get_IsSome(fromRecipe) ? fromRecipe.Value : fromConfig;
 
         private void AddWafer(Sim.Vec center, double diameter, OxyColor color, string name)
         {
@@ -710,8 +820,16 @@ namespace XferSuite.Apps.PrintSim
                 StrokeThickness = 1,
                 TrackerFormatString = "Recipe site\nX: {2:0.###} to {3:0.###}\nY: {4:0.###} to {5:0.###}",
             };
-            foreach (var pick in SourceClusters())
-                sites.Items.Add(Footprint(Sim.clusterCenter(_recipe, pick.RegionRow, pick.RegionCol, pick.Row, pick.Col)));
+            // Regions and clusters set up with the same pitch name the same locations
+            var clusters = _map == null || !_SitesFromMap ?Sim.sourceClusters(_recipe).ToList()
+                : _map.Transfers.Select(t => t.Pick).GroupBy(p => new { p.RegionRow, p.RegionCol, p.Row, p.Col }).Select(g => g.First()).ToList();
+            var drawn = new HashSet<Tuple<long, long>>();
+            foreach (var pick in clusters)
+            {
+                var center = Sim.clusterCenter(_recipe, pick.RegionRow, pick.RegionCol, pick.Row, pick.Col);
+                if (drawn.Add(Tuple.Create((long)Math.Round(center.X * 1e4), (long)Math.Round(center.Y * 1e4))))
+                    sites.Items.Add(Footprint(center));
+            }
             foreach (var site in TargetSites())
                 sites.Items.Add(Footprint(site));
             _model.Series.Add(sites);
@@ -739,33 +857,22 @@ namespace XferSuite.Apps.PrintSim
         /// </summary>
         private void UpdateProgress()
         {
-            _pickSeries.Items.Clear();
-            _printSeries.Items.Clear();
-            _cleanSeries.Items.Clear();
             _currentSeries.Items.Clear();
-            _warningSeries.Items.Clear();
             _pathSeries.Points.Clear();
 
-            if (_recipe != null)
+            if (_recipe == null)
             {
-                int lastIndex = 0;
-                for (int i = 0; i < _done; i++)
-                    if (_steps[i].TapeIndexed) lastIndex = i;
-
-                // Loops go back over the same sites, so each footprint is drawn once
-                // Each index picked adds to its cluster's fill
-                var picks = new HashSet<Sim.Pick>();
-                var prints = new HashSet<Sim.Vec>();
-                var cleans = new HashSet<Sim.Vec>();
-                for (int i = 0; i < _done; i++)
-                {
-                    var step = _steps[i];
-                    if (picks.Add(step.Transfer.Pick)) _pickSeries.Items.Add(PickFootprint(step.Transfer.Pick));
-                    if (prints.Add(step.Print)) _printSeries.Items.Add(Footprint(step.Print));
-                    if (i >= lastIndex && step.Clean != null && cleans.Add(step.Clean.Value.Item2))
-                        _cleanSeries.Items.Add(CleanFootprint(step.Clean.Value.Item2));
-                    if (!step.Warnings.IsEmpty) AddWarnings(step);
-                }
+                ClearDrawn();
+                _drawn = -1;
+            }
+            else
+            {
+                // A new tape index starts the cleans over, so it redraws too
+                if (_done > 0 && _done == _drawn + 1 && !_steps[_done - 1].TapeIndexed)
+                    DrawStep(_steps[_done - 1], true);
+                else
+                    RedrawSteps();
+                _drawn = _done;
 
                 if (_done > 0)
                 {
@@ -788,6 +895,45 @@ namespace XferSuite.Apps.PrintSim
                 : string.Format("{0} / {1} prints", _done, _steps.Length);
             UpdateWarningText();
             UpdateChiplets();
+        }
+
+        private void ClearDrawn()
+        {
+            _pickSeries.Items.Clear();
+            _printSeries.Items.Clear();
+            _cleanSeries.Items.Clear();
+            _warningSeries.Items.Clear();
+            _drawnPicks.Clear();
+            _drawnPrints.Clear();
+            _drawnCleans.Clear();
+            _drawnPlaces.Clear();
+        }
+
+        /// <summary>
+        /// Draws every print done so far from the start
+        /// </summary>
+        private void RedrawSteps()
+        {
+            ClearDrawn();
+            int lastIndex = 0;
+            for (int i = 0; i < _done; i++)
+                if (_steps[i].TapeIndexed) lastIndex = i;
+            for (int i = 0; i < _done; i++)
+                DrawStep(_steps[i], i >= lastIndex);
+        }
+
+        /// <summary>
+        /// Adds a print's footprints. Loops go back over the same sites, so each footprint is drawn once.
+        /// Each index picked adds to its cluster's fill.
+        /// </summary>
+        private void DrawStep(Sim.Step step, bool sinceLastIndex)
+        {
+            if (_drawnPicks.Add(step.Transfer.Pick)) _pickSeries.Items.Add(PickFootprint(step.Transfer.Pick));
+            if (_drawnPrints.Add(step.Print)) _printSeries.Items.Add(Footprint(step.Print));
+            if (sinceLastIndex && step.Clean != null && _drawnCleans.Add(step.Clean.Value.Item2))
+                _cleanSeries.Items.Add(CleanFootprint(step.Clean.Value.Item2));
+            _drawnPlaces.Add(step.Transfer.Place);
+            if (!step.Warnings.IsEmpty) AddWarnings(step);
         }
 
         /// <summary>
@@ -851,11 +997,21 @@ namespace XferSuite.Apps.PrintSim
             bool InView(Sim.Vec p, double margin) => p.X + margin >= x0 && p.X - margin <= x1 && p.Y + margin >= y0 && p.Y - margin <= y1;
             double reach = Math.Max(stamp.X, stamp.Y) / 2 + Math.Max(pitch.X, pitch.Y);
 
-            var clusters = SourceClusters().Where(p => InView(Sim.pickPosition(_recipe, p), reach)).ToList();
+            // Stepping doesn't move the view, so the clusters near it are only found again when it changes
+            var key = _viewClustersKey;
+            if (_viewClusters == null || !ReferenceEquals(key.Item1, _recipe)
+                || key.Item2 != x0 || key.Item3 != x1 || key.Item4 != y0 || key.Item5 != y1)
+            {
+                _viewClusters = SourceClusters().Where(p => InView(Sim.pickPosition(_recipe, p), reach)).ToList();
+                _viewClustersKey = Tuple.Create((object)_recipe, x0, x1, y0, y1);
+            }
+            var clusters = _viewClusters;
+            // The sites only add to the clusters' chiplets, so too many here means too many overall
+            if ((long)clusters.Count * posts * g.Cols * g.Rows > MaxChiplets) return false;
+
             // Each print site in view that has been printed, even one the recipe doesn't have.
             // A repair print's site is where it would print with its first post.
-            var donePlaces = new HashSet<Sim.Place>(_steps.Take(_done)
-                .Select(s => s.Transfer.Place)
+            var donePlaces = new HashSet<Sim.Place>(_drawnPlaces
                 .Where(p => InView(Sim.printPosition(_recipe, new Sim.Place(p.RegionRow, p.RegionCol, p.Row, p.Col, 1, 1)), reach)));
             var sites = new HashSet<Sim.Vec>(TargetSites().Where(p => InView(p, reach)));
             var printed = new HashSet<Sim.Vec>();
@@ -867,7 +1023,7 @@ namespace XferSuite.Apps.PrintSim
             }
             if ((long)clusters.Count * posts * g.Cols * g.Rows + (long)sites.Count * posts > MaxChiplets) return false;
 
-            var picked = new HashSet<Sim.Pick>(_steps.Take(_done).Select(s => s.Transfer.Pick));
+            var picked = _drawnPicks;
             var size = new Sim.Vec(_recipe.Source.ChipletPitch.X * 0.8, _recipe.Source.ChipletPitch.Y * 0.8);
             foreach (var cluster in clusters)
                 foreach (var chiplet in Sim.clusterChiplets(_recipe, cluster.RegionRow, cluster.RegionCol, cluster.Row, cluster.Col))
@@ -1012,11 +1168,21 @@ namespace XferSuite.Apps.PrintSim
                 total += pair.Key.Width;
             }
             int listWidth = total + SystemInformation.VerticalScrollBarWidth + 6;
-            splitContainer.SplitterDistance = Math.Max(200, splitContainer.Width - splitContainer.SplitterWidth - listWidth);
+            // The splitter can't go outside the panels' minimum sizes, and a narrow window may leave no room
+            int least = splitContainer.Panel1MinSize;
+            int most = splitContainer.Width - splitContainer.Panel2MinSize - splitContainer.SplitterWidth;
+            if (most < least) return;
+            int distance = Math.Max(200, splitContainer.Width - splitContainer.SplitterWidth - listWidth);
+            splitContainer.SplitterDistance = Math.Min(most, Math.Max(least, distance));
         }
 
         private void ListView_RetrieveVirtualItem(object sender, RetrieveVirtualItemEventArgs e)
         {
+            if ((uint)e.ItemIndex >= (uint)_steps.Length)
+            {
+                e.Item = new ListViewItem(new string[5]);
+                return;
+            }
             var step = _steps[e.ItemIndex];
             var t = step.Transfer;
             string clean = step.Clean == null
@@ -1051,7 +1217,7 @@ namespace XferSuite.Apps.PrintSim
         /// </summary>
         private void ListView_DrawSubItem(object sender, DrawListViewSubItemEventArgs e)
         {
-            if (_steps[e.ItemIndex].Warnings.IsEmpty)
+            if ((uint)e.ItemIndex >= (uint)_steps.Length || _steps[e.ItemIndex].Warnings.IsEmpty)
             {
                 e.DrawDefault = true;
                 return;
@@ -1086,14 +1252,25 @@ namespace XferSuite.Apps.PrintSim
                 Width = Math.Max(1, plotView.Width),
                 Height = Math.Max(1, plotView.Height),
             };
+            var background = _model.Background;
             try
             {
-                using (var stream = File.Create(path))
+                // The plot has no background of its own, which saves as transparent
+                _model.Background = OxyColors.White;
+                // The file is only written once the image is made, so a failed export leaves nothing behind
+                using (var stream = new MemoryStream())
+                {
                     exporter.Export(_model, stream);
+                    File.WriteAllBytes(path, stream.ToArray());
+                }
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            catch (Exception ex)
             {
                 MessageBox.Show(string.Format("Couldn't save {0}\n\n{1}", Path.GetFileName(path), ex.Message), "XferSuite");
+            }
+            finally
+            {
+                _model.Background = background;
             }
         }
     }

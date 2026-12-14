@@ -753,6 +753,9 @@ module PrintSim =
     type Recipe =
         { Name: string
           AutoClean: bool
+          /// Wafer diameters in mm, when the recipe gives them
+          SourceWaferSize: float option
+          TargetWaferSize: float option
           Source: Source
           Target: Target
           Stamp: Stamp
@@ -881,11 +884,21 @@ module PrintSim =
               ClusterPitch = vecOf source "SourceXClusterPitch" "SourceYClusterPitch"
               ChipletPitch = vecOf source "SourceXChipletPitch" "SourceYChipletPitch" }
 
+        // Older recipes don't have the wafer sizes, and a zero means none was chosen
+        let waferSize name =
+            optionalElement recipe name
+            |> Option.bind (fun v ->
+                match Double.TryParse(v.Trim(), NumberStyles.Float, invariant) with
+                | true, d when d > 0.0 -> Some d
+                | _ -> None)
+
         let cleanVec xName yName (fallback: Vec) =
             vec (numOr fallback.X clean xName) (numOr fallback.Y clean yName)
 
         { Name = (element recipe "Name").Value
           AutoClean = flag recipe "RecipeAutoCleanEnable"
+          SourceWaferSize = waferSize "SourceWaferSize"
+          TargetWaferSize = waferSize "TargetWaferSize"
           Source = sourceData
           Target =
             { R1C1 = vecOf target "TargetR1C1XPosGlobal" "TargetR1C1YPosGlobal"
@@ -1096,10 +1109,10 @@ module PrintSim =
                       StampCol = get "stc" |> Option.defaultValue 1 }
                   Clean =
                     if hasClean then
-                        Some
-                            { Row = req "cr"
-                              Col = req "cc"
-                              Index = req "ci" }
+                        // A row may leave the clean site blank to use the recipe's auto clean
+                        match get "cr", get "cc", get "ci" with
+                        | Some r, Some c, Some i -> Some { Row = r; Col = c; Index = i }
+                        | _ -> None
                     else
                         None })
 
@@ -1245,6 +1258,28 @@ module PrintSim =
                   Index = 1 }
 
         vec (first.X - float (g.Cols - 1) * pitch.X / 2.0) (first.Y - float (g.Rows - 1) * pitch.Y / 2.0)
+
+    /// The source clusters a recipe can pick from, each location once. A recipe can set up its
+    /// regions and clusters with the same pitch so either can name a location, which would
+    /// otherwise stack their outlines on top of each other.
+    let sourceClusters (r: Recipe) : Pick list =
+        let s = r.Source
+        let seen = Collections.Generic.HashSet<int64 * int64>()
+        let key (v: Vec) = int64 (Math.Round(v.X * 1e4)), int64 (Math.Round(v.Y * 1e4))
+
+        [ for rr in 1 .. s.Regions.Rows do
+              for rc in 1 .. s.Regions.Cols do
+                  for row in 1 .. s.Clusters.Rows do
+                      for col in 1 .. s.Clusters.Cols do
+                          let p =
+                              { RegionRow = rr
+                                RegionCol = rc
+                                Row = row
+                                Col = col
+                                Index = 1 }
+
+                          if seen.Add(key (pickPosition r p)) then
+                              yield p ]
 
     /// Clean sites that fit on the tape past the recipe's clean origin, and cleans per site
     type TapeLayout = { Sites: Grid; Indices: int }

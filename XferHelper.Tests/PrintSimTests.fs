@@ -12,6 +12,8 @@ open XferHelper.PrintSim
 let recipeValues =
     [ "Name", "Test"
       "RecipeAutoCleanEnable", "1"
+      "SourceWaferSize", null
+      "TargetWaferSize", null
       "SourceR1C1XPosGlobal", "100"
       "SourceR1C1YPosGlobal", "200"
       "SourceAlpha", "0"
@@ -51,7 +53,7 @@ let recipeValues =
       "StartRecipeClean", "false" ]
 
 let private sections =
-    [ "Recipe", [ "Name"; "RecipeAutoCleanEnable" ]
+    [ "Recipe", [ "Name"; "RecipeAutoCleanEnable"; "SourceWaferSize"; "TargetWaferSize" ]
       "Source",
       [ "SourceR1C1XPosGlobal"; "SourceR1C1YPosGlobal"; "SourceAlpha"
         "SourceXRegions"; "SourceYRegions"; "SourceXRegionsPitch"; "SourceYRegionsPitch"
@@ -231,6 +233,17 @@ let ``a config without wafer sizes uses the chuck leveling wafer`` () =
     Assert.Equal(200.0, t.SourceDiameter)
     Assert.Equal(200.0, t.TargetDiameter)
     Assert.Equal(150.0, (parseTool (config "")).SourceDiameter)
+
+[<Fact>]
+let ``reads the wafer sizes from the recipe`` () =
+    let r = recipeWith [ "SourceWaferSize", "200"; "TargetWaferSize", "100" ]
+    Assert.Equal(Some 200.0, r.SourceWaferSize)
+    Assert.Equal(Some 100.0, r.TargetWaferSize)
+
+[<Fact>]
+let ``a recipe without wafer sizes, or with a zero, has none`` () =
+    Assert.Equal(None, recipe.SourceWaferSize)
+    Assert.Equal(None, (recipeWith [ "TargetWaferSize", "0" ]).TargetWaferSize)
 
 [<Fact>]
 let ``R1C1 index 1 is the recipe's R1C1 position`` () =
@@ -489,6 +502,18 @@ let ``reads a legacy cycle file and numbers its transfers`` () =
     Assert.Equal(Some { Row = 1; Col = 2; Index = 3 }, t.Clean)
 
 [<Fact>]
+let ``a cycle file row can leave its clean site blank`` () =
+    let m =
+        parseMapCsv [| "srr,src,sr,sc,si,trr,trc,tr,tc,cr,cc,ci"
+                       "1,2,3,1,4,2,1,1,2,1,2,3"
+                       "1,2,3,2,4,2,1,1,3,,,"
+                       "1,2,3,3,4,2,1,1,4" |]
+
+    Assert.Equal(Some { Row = 1; Col = 2; Index = 3 }, m.Transfers.[0].Clean)
+    Assert.Equal(None, m.Transfers.[1].Clean)
+    Assert.Equal(None, m.Transfers.[2].Clean)
+
+[<Fact>]
 let ``a metrology cycle file is not a transfer map`` () =
     let ex =
         Assert.ThrowsAny<exn>(fun () -> parseMapCsv [| "trr,trc,tr,tc"; "1,1,1,1" |] |> ignore)
@@ -615,3 +640,24 @@ let ``positions off the stage are flagged`` () =
     let r = recipeWith [ "TargetR1C1XPosGlobal", "600" ]
     let steps, _ = simulate r (Some tool) (mapOf [| transfer 1 None |] 1)
     Assert.Contains(steps.[0].Warnings, fun w -> w.StartsWith "Print position 600.000")
+
+[<Fact>]
+let ``regions and clusters with the same pitch list each source location once`` () =
+    let same =
+        recipeWith
+            [ "SourceXRegions", "2"; "SourceYRegions", "2"; "SourceXClusters", "1"; "SourceYClusters", "1"
+              "SourceXRegionsPitch", "19.05"; "SourceYRegionsPitch", "14.4"
+              "SourceXClusterPitch", "19.05"; "SourceYClusterPitch", "14.4" ]
+
+    Assert.Equal(4, (sourceClusters same).Length)
+
+    let both = recipeWith [ "SourceXClusters", "2"; "SourceYClusters", "2"; "SourceXClusterPitch", "19.05"; "SourceYClusterPitch", "14.4"
+                            "SourceXRegions", "2"; "SourceYRegions", "2"; "SourceXRegionsPitch", "19.05"; "SourceYRegionsPitch", "14.4" ]
+
+    // Offsets of 0, 1 and 2 pitches along each axis
+    Assert.Equal(9, (sourceClusters both).Length)
+
+[<Fact>]
+let ``source clusters at different pitches are all listed`` () =
+    let r = recipeWith [ "SourceXRegions", "2"; "SourceYRegions", "2"; "SourceXClusters", "3"; "SourceYClusters", "2" ]
+    Assert.Equal(2 * 2 * 3 * 2, (sourceClusters r).Length)
