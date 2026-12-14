@@ -1405,22 +1405,50 @@ module PrintSim =
         let transfers =
             Array.init (n * max 1 map.LoopCount) (fun i -> map.Transfers.[i % n])
 
-        let needsAuto =
-            r.AutoClean
-            && transfers |> Array.exists (fun t -> t.Clean.IsNone)
+        // As in XferPrint's TRANSFER programs: with cleaning on, the stamp is cleaned after the
+        // first print and then after every AutoCleanFreq prints, whether the map gives the site
+        let freq = r.Clean.Frequency
+        let cleans i = r.AutoClean && i % freq = 0
 
+        let needsAuto =
+            transfers
+            |> Array.indexed
+            |> Array.exists (fun (i, t) -> cleans i && t.Clean.IsNone)
+
+        // The tape is indexed by print number, so it needs the layout even when the map gives every site
         let layout, runWarnings =
-            match needsAuto, tool with
-            | false, _ -> None, []
-            | true, None -> None, [ "Open the tool's config file to place auto cleans" ]
-            // The tool's problems already say when it has no tape
-            | true, Some { Tape = None } -> None, []
-            | true, Some { Tape = Some tape } ->
+            match r.AutoClean, needsAuto, tool with
+            | false, _, _ -> None, []
+            | true, _, Some { Tape = Some tape } ->
                 match tapeLayout r tape with
                 | Ok l -> Some l, []
-                | Error e -> None, [ e ]
+                | Error e -> None, (if needsAuto then [ e ] else [])
+            | true, false, _ -> None, []
+            | true, true, None -> None, [ "Open the tool's config file to place auto cleans" ]
+            // The tool's problems already say when it has no tape
+            | true, true, Some _ -> None, []
 
         let first = if r.Clean.StartWithClean then 1 else 0
+
+        // The auto clean number for each print, as XferPrint's run program numbers them. Each
+        // print counts with one clean per print. Otherwise the number moves on after an
+        // auto-cleaned print whose number is a multiple of the frequency.
+        let autoNumber =
+            if freq = 1 then
+                Array.init transfers.Length (fun i -> i + first)
+            else
+                transfers
+                |> Array.mapi (fun j t -> if t.Clean.IsNone && (j + 1) % freq = 0 then 1 else 0)
+                |> Array.scan (+) first
+
+        // XferPrint flags an index after a clean whose print number lands on the tape's last
+        // site, and indexes before the next print
+        let indexedBefore i =
+            match layout with
+            | Some l when i > 0 && cleans (i - 1) ->
+                let capacity = tapeCapacity l
+                (i - 1 + first) % capacity = capacity - 1
+            | _ -> false
 
         // Warns when an earlier print in the same pass through the map used the same chiplet or
         // print site. A loop runs the map again on a full source and an empty target, so a site
@@ -1452,18 +1480,12 @@ module PrintSim =
         let steps =
             transfers
             |> Array.mapi (fun i t ->
-                let site, indexed =
-                    match t.Clean, layout with
-                    | Some c, _ -> Some c, false
-                    | None, Some l ->
-                        let cleanNum = i / r.Clean.Frequency + first
-                        let newSite = i % r.Clean.Frequency = 0
-
-                        Some(autoCleanSite l cleanNum),
-                        newSite
-                        && cleanNum > 0
-                        && cleanNum % tapeCapacity l = 0
-                    | None, None -> None, false
+                let site =
+                    match cleans i, t.Clean, layout with
+                    | false, _, _ -> None
+                    | true, Some c, _ -> Some c
+                    | true, None, Some l -> Some(autoCleanSite l autoNumber.[i])
+                    | true, None, None -> None
 
                 let pick = pickPosition r t.Pick
                 let print = printPosition r t.Place
@@ -1474,7 +1496,7 @@ module PrintSim =
                   Pick = pick
                   Print = print
                   Clean = clean
-                  TapeIndexed = indexed
+                  TapeIndexed = indexedBefore i
                   Warnings =
                     transferWarnings r t
                     @ ([ pickedBefore i t

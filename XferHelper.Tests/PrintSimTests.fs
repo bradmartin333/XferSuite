@@ -547,19 +547,68 @@ let ``a clean site in the map is used as is`` () =
     Assert.Empty warnings
     Assert.Equal(Some(site, cleanPosition recipe site), steps.[0].Clean)
 
+let cleanIndices (steps: Step []) =
+    steps
+    |> Array.map (fun s -> s.Clean |> Option.map (fun (c, _) -> c.Index))
+    |> Array.toList
+
+let indexedPrints (steps: Step []) =
+    steps
+    |> Array.filter (fun s -> s.TapeIndexed)
+    |> Array.map (fun s -> s.Number)
+    |> Array.toList
+
 [<Fact>]
-let ``auto cleans move to a new site every AutoCleanFreq prints`` () =
+let ``the tool cleans after the first print and every AutoCleanFreq prints after it`` () =
     let r = recipeWith [ "AutoCleanFreq", "2" ]
 
     let steps, _ =
         simulate r (Some tool) (mapOf (Array.init 5 (fun i -> transfer (i + 1) None)) 1)
 
-    let indices =
-        steps
-        |> Array.map (fun s -> (fst s.Clean.Value).Index)
-        |> Array.toList
+    Assert.Equal<int option list>([ Some 1; None; Some 2; None; Some 3 ], cleanIndices steps)
 
-    Assert.Equal<int list>([ 1; 1; 2; 2; 3 ], indices)
+[<Fact>]
+let ``with AutoCleanFreq above 1, only auto-cleaned prints move the auto clean site on`` () =
+    // XferPrint's run program moves to the next site after an auto-cleaned print whose number
+    // is a multiple of the frequency, so a clean site from the map there keeps the same site
+    let r = recipeWith [ "AutoCleanFreq", "2" ]
+    let site = { Row = 2; Col = 1; Index = 4 }
+
+    let map =
+        mapOf [| transfer 1 None; transfer 2 (Some site); transfer 3 None; transfer 4 None; transfer 5 None |] 1
+
+    let steps, _ = simulate r (Some tool) map
+    Assert.Equal<int option list>([ Some 1; None; Some 1; None; Some 2 ], cleanIndices steps)
+
+[<Fact>]
+let ``clean sites in the map are not used when the recipe turns cleaning off`` () =
+    let r = recipeWith [ "RecipeAutoCleanEnable", "0" ]
+    let site = { Row = 2; Col = 1; Index = 1 }
+    let steps, _ = simulate r (Some tool) (mapOf [| transfer 1 (Some site) |] 1)
+    Assert.Equal(None, steps.[0].Clean)
+
+[<Fact>]
+let ``the tape is indexed by print number, even when the map gives the clean sites`` () =
+    let site = { Row = 1; Col = 1; Index = 1 }
+
+    let steps, _ =
+        simulate recipe (Some tool) (mapOf (Array.init 30 (fun i -> transfer (i + 1) (Some site))) 1)
+
+    Assert.Equal<int list>([ 25 ], indexedPrints steps)
+
+[<Fact>]
+let ``with AutoCleanFreq above 1, the tape is only indexed after a clean on a print number that fills it`` () =
+    // The tool flags an index after a clean when the print number, not the clean site, reaches
+    // the end of the tape (24 cleans on the test tape). Cleans after every other print skip
+    // that number unless the recipe also cleans at the start.
+    let prints = mapOf (Array.init 60 (fun i -> transfer (i + 1) None)) 1
+    let everyOther, _ = simulate (recipeWith [ "AutoCleanFreq", "2" ]) (Some tool) prints
+    Assert.Empty(indexedPrints everyOther)
+
+    let withStart, _ =
+        simulate (recipeWith [ "AutoCleanFreq", "2"; "StartRecipeClean", "true" ]) (Some tool) prints
+
+    Assert.Equal<int list>([ 24; 48 ], indexedPrints withStart)
 
 [<Fact>]
 let ``a clean at the start of the recipe uses the first site`` () =
@@ -573,13 +622,7 @@ let ``the tape is indexed when every clean site has been used`` () =
     let steps, _ =
         simulate recipe (Some tool) (mapOf (Array.init 50 (fun i -> transfer (i + 1) None)) 1)
 
-    let indexed =
-        steps
-        |> Array.filter (fun s -> s.TapeIndexed)
-        |> Array.map (fun s -> s.Number)
-        |> Array.toList
-
-    Assert.Equal<int list>([ 25; 49 ], indexed)
+    Assert.Equal<int list>([ 25; 49 ], indexedPrints steps)
     Assert.Equal(Some { Row = 1; Col = 1; Index = 1 }, steps.[24].Clean |> Option.map fst)
 
 [<Fact>]
