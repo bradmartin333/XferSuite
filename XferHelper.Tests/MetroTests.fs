@@ -234,6 +234,50 @@ let ``read keeps any quality columns a file has, in any order`` () =
         Assert.True(Double.IsNaN p.SourceScore))
 
 [<Fact>]
+let ``readAll joins the positions of every file in order`` () =
+    let other = normalLine 4 13.0 23.0 (9, 9, 9, 9) (6, 7) 0.0 0.0 " PASS " " PASS " 0.0
+
+    withFile (Metro.CSVschema :: normalRows) (fun first ->
+        withFile [ Metro.CSVschemaSingle; singleRows.[0] ] (fun second ->
+            withFile [ Metro.CSVschema; other ] (fun third ->
+                let result = Metro.readAll [| first; second; third |]
+                Assert.Equal(0, result.Skipped)
+                Assert.Equal<int []>([| 1; 2; 3; 1; 4 |], result.Positions |> Array.map (fun p -> p.Num))
+                Assert.Equal((1, 1, 1, 1), (result.Positions.[3].RR, result.Positions.[3].RC, result.Positions.[3].R, result.Positions.[3].C))
+                Assert.Equal((9, 9, 9, 9), (result.Positions.[4].RR, result.Positions.[4].RC, result.Positions.[4].R, result.Positions.[4].C)))))
+
+[<Fact>]
+let ``readAll of one file is the same as read`` () =
+    withFile (Metro.CSVschema :: normalRows) (fun path ->
+        let one = Metro.read path
+        let all = Metro.readAll [| path |]
+        Assert.Equal(one.Skipped, all.Skipped)
+        Assert.Equal<string []>(one.Quality, all.Quality)
+        assertNormal all.Positions)
+
+[<Fact>]
+let ``readAll adds up the skipped rows of every file`` () =
+    let cut (row: string) = row.Substring(0, row.LastIndexOf('\t'))
+
+    withFile [ Metro.CSVschema; normalRows.[0]; cut normalRows.[1] ] (fun first ->
+        withFile [ Metro.CSVschema; cut normalRows.[0]; cut normalRows.[1]; normalRows.[2] ] (fun second ->
+            let result = Metro.readAll [| first; second |]
+            Assert.Equal(3, result.Skipped)
+            Assert.Equal<int []>([| 1; 3 |], result.Positions |> Array.map (fun p -> p.Num))))
+
+[<Fact>]
+let ``readAll has the quality columns of any file, in the usual order`` () =
+    withFile [ Metro.CSVschema + "\tSource_Contrast"; normalRows.[0] + "\t15.5" ] (fun first ->
+        withFile [ Metro.CSVschema; normalRows.[1] ] (fun second ->
+            withFile [ Metro.CSVschema + "\tTarget_Score"; normalRows.[2] + "\t0.75" ] (fun third ->
+                let result = Metro.readAll [| first; second; third |]
+                Assert.Equal<string []>([| "Target_Score"; "Source_Contrast" |], result.Quality)
+                Assert.Equal(15.5, result.Positions.[0].SourceContrast)
+                Assert.True(Double.IsNaN result.Positions.[1].SourceContrast)
+                Assert.True(Double.IsNaN result.Positions.[1].TargetScore)
+                Assert.Equal(0.75, result.Positions.[2].TargetScore))))
+
+[<Fact>]
 let ``a bad or missing quality value is NaN and keeps the row`` () =
     withFile
         [ Metro.CSVschemaAPR2021

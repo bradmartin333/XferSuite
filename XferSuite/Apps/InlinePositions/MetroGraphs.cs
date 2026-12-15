@@ -113,7 +113,8 @@ namespace XferSuite.Apps.InlinePositions
             }
         }
 
-        private readonly string _Path;
+        /// <summary>The files the data was read from, merged in this order</summary>
+        private readonly string[] _Paths;
         private Metro.Position[] _Raw; // gets split into data and missing
         private Metro.Position[] _Data; // gets split into pass and fail
         private Metro.Position[] _Missing;
@@ -135,14 +136,15 @@ namespace XferSuite.Apps.InlinePositions
         /// <summary>The quality columns the file has</summary>
         private readonly string[] _Quality;
 
-        public MetroGraphs(string path)
+        /// <param name="paths">One file, or several to merge into one set of positions</param>
+        public MetroGraphs(params string[] paths)
         {
             InitializeComponent();
             // Each print list entry has two lines of text, and the font grows with display scaling
             PrintList.ItemHeight = Math.Max(PrintList.ItemHeight, 2 * PrintList.Font.Height + 6);
 
-            _Path = path;
-            Metro.ReadResult result = Metro.read(_Path);
+            _Paths = paths;
+            Metro.ReadResult result = Metro.readAll(_Paths);
             _Raw = result.Positions;
             _Quality = result.Quality;
 
@@ -160,7 +162,9 @@ namespace XferSuite.Apps.InlinePositions
             if (result.Skipped > 0)
                 Shown += (sender, e) => MessageBox.Show(
                     $"Skipped {result.Skipped} row{(result.Skipped == 1 ? "" : "s")} that could not be read. " +
-                    "The file may still be being written, or have damaged rows.",
+                    (_Paths.Length == 1
+                        ? "The file may still be being written, or have damaged rows."
+                        : "A file may still be being written, or have damaged rows."),
                     "XferSuite");
         }
 
@@ -763,7 +767,7 @@ namespace XferSuite.Apps.InlinePositions
                     if (cols.Count == 3) filters.Add(cols.ToArray()); 
                 }
 
-                _Raw = Metro.filterData(filters.ToArray(), Metro.data(_Path));
+                _Raw = Metro.filterData(filters.ToArray(), Metro.readAll(_Paths).Positions);
                 InitializeData();
             }        
             catch (Exception)
