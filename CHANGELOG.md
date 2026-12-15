@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Several Inlinepositions files can be selected at once, and open merged in one Inline Positions window. Data filters apply to every merged file.
+
 ## [4.12] - 2026-12-11
 
 ### Added

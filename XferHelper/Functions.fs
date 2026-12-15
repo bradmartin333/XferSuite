@@ -387,6 +387,19 @@ module Metro =
           Skipped = parsed |> Array.filter Option.isNone |> Array.length
           Quality = quality }
 
+    /// <summary>
+    /// Reads several files as one, like read. The positions are in the order of the files,
+    /// the skipped rows are added up and the quality columns are those any file has.
+    /// </summary>
+    let readAll (paths: string []) =
+        let results = paths |> Array.map read
+
+        { Positions = results |> Array.collect (fun r -> r.Positions)
+          Skipped = results |> Array.sumBy (fun r -> r.Skipped)
+          Quality =
+            qualityColumns
+            |> Array.filter (fun column -> results |> Array.exists (fun r -> Array.contains column r.Quality)) }
+
     let reader (path: string) = (read path).Positions
 
     let data (path: string) = reader path

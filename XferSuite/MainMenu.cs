@@ -34,29 +34,28 @@ namespace XferSuite
         {
             Button btn = (Button)sender;
             int idx = int.Parse(btn.Tag.ToString());
-            string path = GetPath(idx);
-            if (path == null) return;
-            CreateForm(idx, path);
+            string[] paths = GetPaths(idx);
+            if (paths == null) return;
+            CreateForm(idx, paths);
         }
 
-        private string GetPath(int idx)
+        /// <returns>The files a tool opens, none for a tool that opens without one, or null if cancelled</returns>
+        private string[] GetPaths(int idx)
         {
-            string path = string.Empty;
             switch (idx)
             {
                 case 0:
-                    path = OpenFile("Open an Inlinepositions File", "txt file (*.txt)|*.txt");
-                    break;
+                    // Several files are merged into one window
+                    return OpenFiles("Open Inlinepositions Files", "txt file (*.txt)|*.txt");
                 case 2:
-                    path = OpenFile("Open a SEYRUP file", "SEYRUP file (*.seyrup)|*.seyrup");
-                    break;
+                    string path = OpenFile("Open a SEYRUP file", "SEYRUP file (*.seyrup)|*.seyrup");
+                    return path == null ? null : new[] { path };
                 default:
-                    break;
+                    return new string[0];
             }
-            return path;
         }
 
-        private void CreateForm(int idx, string path)
+        private void CreateForm(int idx, string[] paths)
         {
             Form form;
             switch (idx)
@@ -64,8 +63,10 @@ namespace XferSuite
                 case 0:
                     using (new Utility.HourGlass())
                     {
-                        if (!VerifyPath(path, idx)) return;
-                        form = new Apps.InlinePositions.MetroGraphs(path) { Text = new FileInfo(path).Name };
+                        if (!paths.All(path => VerifyPath(path, idx, paths.Length > 1))) return;
+                        string name = new FileInfo(paths[0]).Name;
+                        if (paths.Length > 1) name += $" (+{paths.Length - 1} more)";
+                        form = new Apps.InlinePositions.MetroGraphs(paths) { Text = name };
                     }
                     break;
                 case 1:
@@ -78,7 +79,7 @@ namespace XferSuite
                 case 2:
                     using (new Utility.HourGlass())
                     {
-                        form = new Apps.SEYR.ParseSEYR(path);
+                        form = new Apps.SEYR.ParseSEYR(paths[0]);
                     }
                     break;
                 case 3:
@@ -147,8 +148,10 @@ namespace XferSuite
             return null;
         }
 
-        private bool VerifyPath(string path, int idx)
+        /// <param name="named">Whether to name the file in a message, when it's one of several</param>
+        private bool VerifyPath(string path, int idx, bool named = false)
         {
+            string file = named ? new FileInfo(path).Name + "\n\n" : string.Empty;
             int result = -1;
             switch (idx)
             {
@@ -162,16 +165,16 @@ namespace XferSuite
             switch (result)
             {
                 case 0:
-                    MessageBox.Show("Insufficient data in file", "XferSuite");
+                    MessageBox.Show(file + "Insufficient data in file", "XferSuite");
                     return false;
                 case 1:
                 case 2:
                     return true;
                 default:
                     string[] missing = idx == 0 ? Metro.missingColumns(path) : new string[0];
-                    MessageBox.Show(missing.Length > 0
+                    MessageBox.Show(file + (missing.Length > 0
                         ? "Invalid file\n\nMissing columns: " + string.Join(", ", missing)
-                        : "Invalid file", "XferSuite");
+                        : "Invalid file"), "XferSuite");
                     return false;
             }
         }
