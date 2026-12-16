@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Several Inlinepositions files can be selected at once, and open merged in one Inline Positions window. Data filters apply to every merged file.
 
+### Changed
+
+- Cleaned up code style issues flagged by CodeFactor (explicit parentheses in arithmetic and simpler empty checks). Nothing changes in how the tools behave.
+
 ## [4.12] - 2026-12-11
 
 ### Added

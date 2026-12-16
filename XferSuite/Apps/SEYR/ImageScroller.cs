@@ -70,7 +70,7 @@ namespace XferSuite.Apps.SEYR
 
         private void Timer_Tick(object sender, System.EventArgs e)
         {
-            if (Bitmaps.Any() && Info.Any())
+            if (Bitmaps.Length > 0 && Info.Length > 0)
             {
                 Bitmap bitmap = Bitmaps[IDX];
                 if (DrawFeatures)

@@ -106,7 +106,7 @@ namespace XferSuite.AdvancedTools
                               .ToList();
 
             // If more than one possible delimiter found, select the most used one
-            if (possibleDelimiters.Any()) _Delimeter = possibleDelimiters.First().Key.ToString();
+            if (possibleDelimiters.Count > 0) _Delimeter = possibleDelimiters.First().Key.ToString();
         }
 
         private void HorizFlip()

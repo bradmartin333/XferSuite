@@ -404,8 +404,8 @@ namespace XferSuite.Apps.InlinePositions
             IEnumerable<double> yPositions = shownData.Select(p => p.Y);
             if (type == Vectors)
             {
-                xPositions = xPositions.Concat(shownData.Select(p => p.X + (p.XE - xErrorMedian) * VectorMagnitude));
-                yPositions = yPositions.Concat(shownData.Select(p => p.Y + (p.YE - yErrorMedian) * VectorMagnitude));
+                xPositions = xPositions.Concat(shownData.Select(p => p.X + ((p.XE - xErrorMedian) * VectorMagnitude)));
+                yPositions = yPositions.Concat(shownData.Select(p => p.Y + ((p.YE - yErrorMedian) * VectorMagnitude)));
             }
             FitRange(xPositions.ToArray(), yPositions.ToArray(), out double xMin, out double xMax, out double yMin, out double yMax);
             AddPositionAxes(model, printPlot, xMin, xMax, yMin, yMax);
@@ -499,7 +499,7 @@ namespace XferSuite.Apps.InlinePositions
             {
                 Placement.Summary s = _Summaries[e.Index];
                 string stats = StatsTable.Format(s.Rotation, "F1") + " µrad";
-                Point text = new Point(glyph.Right + 4, e.Bounds.Y + (e.Bounds.Height - 2 * e.Font.Height) / 2);
+                Point text = new Point(glyph.Right + 4, e.Bounds.Y + ((e.Bounds.Height - (2 * e.Font.Height)) / 2));
                 if (_ResidualRotation != null && e.Index < _ResidualRotation.Length)
                     PrintGlyph.DrawCorrected(e.Graphics, glyph, s.Rotation, _ResidualRotation[e.Index], _MaxRotation, e.ForeColor, selected);
                 else
@@ -508,7 +508,7 @@ namespace XferSuite.Apps.InlinePositions
             }
             else
             {
-                Point text = new Point(glyph.Right + 4, e.Bounds.Y + (e.Bounds.Height - e.Font.Height) / 2);
+                Point text = new Point(glyph.Right + 4, e.Bounds.Y + ((e.Bounds.Height - e.Font.Height) / 2));
                 PrintGlyph.DrawLines(e.Graphics, e.Font, e.ForeColor, text, label);
             }
             e.DrawFocusRectangle();
@@ -595,12 +595,12 @@ namespace XferSuite.Apps.InlinePositions
             double angle = Math.Atan2(toP.Y - fromP.Y, toP.X - fromP.X);
             double arrowheadAngle = 150 * Math.PI / 180;
             DataPoint arrowheadA = new DataPoint(
-                toP.X + radius * Math.Cos(angle - arrowheadAngle),
-                toP.Y + radius * Math.Sin(angle - arrowheadAngle)
+                toP.X + (radius * Math.Cos(angle - arrowheadAngle)),
+                toP.Y + (radius * Math.Sin(angle - arrowheadAngle))
             );
             DataPoint arrowheadB = new DataPoint(
-                toP.X + radius * Math.Cos(angle + arrowheadAngle),
-                toP.Y + radius * Math.Sin(angle + arrowheadAngle)
+                toP.X + (radius * Math.Cos(angle + arrowheadAngle)),
+                toP.Y + (radius * Math.Sin(angle + arrowheadAngle))
             );
 
             arrows.AddArrow(fromP, toP, arrowheadA, arrowheadB, color,

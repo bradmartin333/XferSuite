@@ -145,7 +145,7 @@ namespace XferSuite.Apps.SEYR
                     bool drawFeatures = imageFeatures.Length == 1 && imageFeatures[0] == "img";
                     DataEntry[] imageEntries = imageEntriesRaw.Where(d => locationsHashSet.Contains(d.Location())).ToArray();
                     CloseImageScroller();
-                    if (imageEntries.Any())
+                    if (imageEntries.Length > 0)
                     {
                         IEnumerable<IGrouping<string, DataEntry>> imageGroups = imageEntries.GroupBy(e => e.FeatureName);
                         string initialFeature = Feature.SaveImage ? Feature.Name : imageGroups.First().Key;

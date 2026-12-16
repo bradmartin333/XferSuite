@@ -665,14 +665,14 @@ namespace XferSuite.Apps.PrintSim
                 string font = PlotModel.DefaultFont;
                 double size = PlotModel.DefaultFontSize;
                 var sizes = _lines.Select(l => rc.MeasureText(l, font, size)).ToArray();
-                double width = sizes.Max(s => s.Width) + 2 * Padding;
+                double width = sizes.Max(s => s.Width) + (2 * Padding);
                 double lineHeight = sizes.Max(s => s.Height);
-                double height = lineHeight * _lines.Length + 2 * Padding;
+                double height = (lineHeight * _lines.Length) + (2 * Padding);
                 var area = PlotModel.PlotArea;
                 var box = new OxyRect(area.Right - Margin - width, area.Bottom - Margin - height, width, height);
                 rc.DrawRectangle(box, OxyColors.White, OxyColors.LightGray, 1, EdgeRenderingMode.Automatic);
                 for (int i = 0; i < _lines.Length; i++)
-                    rc.DrawText(new ScreenPoint(box.Left + Padding, box.Top + Padding + i * lineHeight), _lines[i], OxyColors.Black,
+                    rc.DrawText(new ScreenPoint(box.Left + Padding, box.Top + Padding + (i * lineHeight)), _lines[i], OxyColors.Black,
                         font, size, 400, 0, OxyPlot.HorizontalAlignment.Left, VerticalAlignment.Top);
             }
         }
@@ -744,7 +744,7 @@ namespace XferSuite.Apps.PrintSim
                     Layer = AnnotationLayer.BelowSeries,
                     Text = _ShowLabels ? "Cleaning tape" : null,
                     TextVerticalAlignment = VerticalAlignment.Bottom,
-                    TextPosition = new DataPoint(tape.Origin.X - tape.Size.X / 2, tape.Origin.Y - tape.Size.Y),
+                    TextPosition = new DataPoint(tape.Origin.X - (tape.Size.X / 2),tape.Origin.Y - tape.Size.Y),
                     TextColor = Oxy(_CleanColor),
                 });
             }
@@ -770,7 +770,7 @@ namespace XferSuite.Apps.PrintSim
             _model.Annotations.Add(new TextAnnotation
             {
                 Text = name,
-                TextPosition = new DataPoint(center.X, center.Y - diameter / 2),
+                TextPosition = new DataPoint(center.X, center.Y - (diameter / 2)),
                 TextVerticalAlignment = VerticalAlignment.Bottom,
                 TextColor = color,
                 Stroke = OxyColors.Transparent,
@@ -792,8 +792,8 @@ namespace XferSuite.Apps.PrintSim
         {
             var s = _recipe.Source;
             var t = _recipe.Target;
-            return (long)s.Regions.Cols * s.Regions.Rows * s.Clusters.Cols * s.Clusters.Rows
-                + (long)t.Clusters.Cols * t.Clusters.Rows * t.Prints.Cols * t.Prints.Rows;
+            return ((long)s.Regions.Cols * s.Regions.Rows * s.Clusters.Cols * s.Clusters.Rows)
+                + ((long)t.Clusters.Cols * t.Clusters.Rows * t.Prints.Cols * t.Prints.Rows);
         }
 
         /// <summary>
@@ -840,7 +840,7 @@ namespace XferSuite.Apps.PrintSim
         private RectangleBarItem CleanFootprint(Sim.Vec p) => Centered(p, Sim.stampSize(_recipe));
 
         private static RectangleBarItem Centered(Sim.Vec p, Sim.Vec size) =>
-            new RectangleBarItem(p.X - size.X / 2, p.Y - size.Y / 2, p.X + size.X / 2, p.Y + size.Y / 2);
+            new RectangleBarItem(p.X - (size.X / 2), p.Y - (size.Y / 2), p.X + (size.X / 2), p.Y + (size.Y / 2));
 
         /// <summary>
         /// Draws the prints done so far, and the current one on top
@@ -985,7 +985,7 @@ namespace XferSuite.Apps.PrintSim
             var g = Sim.indexGrid(pitch, _recipe.Source.ChipletPitch);
             int posts = _recipe.Stamp.Posts.Cols * _recipe.Stamp.Posts.Rows;
             bool InView(Sim.Vec p, double margin) => p.X + margin >= x0 && p.X - margin <= x1 && p.Y + margin >= y0 && p.Y - margin <= y1;
-            double reach = Math.Max(stamp.X, stamp.Y) / 2 + Math.Max(pitch.X, pitch.Y);
+            double reach = (Math.Max(stamp.X, stamp.Y) / 2) + Math.Max(pitch.X, pitch.Y);
 
             // Stepping doesn't move the view, so the clusters near it are only found again when it changes
             var key = _viewClustersKey;
@@ -1012,7 +1012,7 @@ namespace XferSuite.Apps.PrintSim
                 sites.Add(devices.Item1);
                 printed.UnionWith(devices.Item2);
             }
-            if ((long)clusters.Count * posts * g.Cols * g.Rows + (long)sites.Count * posts > MaxChiplets) return false;
+            if (((long)clusters.Count * posts * g.Cols * g.Rows) + ((long)sites.Count * posts) > MaxChiplets) return false;
 
             // The map can name a location by another region and cluster than the one drawn there,
             // so each pick is matched to the drawn cluster at the same place

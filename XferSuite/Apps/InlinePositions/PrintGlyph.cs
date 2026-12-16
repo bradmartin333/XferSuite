@@ -44,8 +44,8 @@ namespace XferSuite.Apps.InlinePositions
             GraphicsState state = g.Save();
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.SetClip(box);
-            float cx = box.X + box.Width / 2f;
-            float cy = box.Y + box.Height / 2f;
+            float cx = box.X + (box.Width / 2f);
+            float cy = box.Y + (box.Height / 2f);
             float half = Math.Min(box.Width, box.Height) * 0.35f;
             Color faint = selected ? fore : Color.FromArgb(160, 160, 160);
 

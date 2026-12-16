@@ -401,7 +401,6 @@ namespace XferSuite.Apps.SEYR
 
         private void ParseSEYR_Load(object sender, EventArgs e)
         {
-            
             ToggleInfo("Loading File...", Color.Bisque);
             LoadProject();
             if (HasSavedCriteria) LoadCriteria();
@@ -838,7 +837,7 @@ namespace XferSuite.Apps.SEYR
                         if (CriteriaOLV.Objects != null) // Allow user override
                         {
                             Criteria[] matches = matchCriteira.Where(x => x.LegendEntry == criterion.LegendEntry).ToArray();
-                            if (matches.Any())
+                            if (matches.Length > 0)
                             {
                                 criterion.Override = true;
                                 criterion.Pass = matches[0].Pass;

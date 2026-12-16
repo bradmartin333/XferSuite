@@ -63,7 +63,7 @@ namespace XferSuite.Apps.SEYR
         public void TryAppend(ref List<Criteria> criteria, Utility.PaletteHost.Palettes palette)
         {
             var match = criteria.Where(x => x.ID == ID).ToArray();
-            if (!match.Any())
+            if (match.Length == 0)
             {
                 if (!Override) Color = Utility.PaletteHost.GetColor(palette, criteria.Count + 1);
                 criteria.Add(this);

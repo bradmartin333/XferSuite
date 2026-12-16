@@ -141,7 +141,7 @@ namespace XferSuite.Apps.InlinePositions
         {
             InitializeComponent();
             // Each print list entry has two lines of text, and the font grows with display scaling
-            PrintList.ItemHeight = Math.Max(PrintList.ItemHeight, 2 * PrintList.Font.Height + 6);
+            PrintList.ItemHeight = Math.Max(PrintList.ItemHeight, (2 * PrintList.Font.Height) + 6);
 
             _Paths = paths;
             Metro.ReadResult result = Metro.readAll(_Paths);
@@ -291,15 +291,15 @@ namespace XferSuite.Apps.InlinePositions
             {
                 double adjustedHeight = (xMax - xMin) / plotAspectRatio;
                 double yMid = (yMax + yMin) / 2;
-                yMin = yMid - adjustedHeight / 2;
-                yMax = yMid + adjustedHeight / 2;
+                yMin = yMid - (adjustedHeight / 2);
+                yMax = yMid + (adjustedHeight / 2);
             }
             else
             {
                 double adjustedWidth = (yMax - yMin) * plotAspectRatio;
                 double xMid = (xMax + xMin) / 2;
-                xMin = xMid - adjustedWidth / 2;
-                xMax = xMid + adjustedWidth / 2;
+                xMin = xMid - (adjustedWidth / 2);
+                xMax = xMid + (adjustedWidth / 2);
             }
 
             myXaxis.Minimum = xMin;

@@ -40,7 +40,7 @@ namespace XferSuite.Apps.InlinePositions
                     arrow.Clear();
                     for (int j = 0; j < PointsPerArrow - 1; j++)
                     {
-                        DataPoint p = Points[i * PointsPerArrow + j];
+                        DataPoint p = Points[(i * PointsPerArrow) + j];
                         if (IsValidPoint(p)) arrow.Add(Transform(p));
                     }
                     if (arrow.Count < 2) continue;

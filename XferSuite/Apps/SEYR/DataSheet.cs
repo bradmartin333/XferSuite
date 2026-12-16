@@ -110,7 +110,7 @@ namespace XferSuite.Apps.SEYR
             {
                 Feature feature = features[0];
                 DataEntry[] entries = Data[0, 0].Item1.Where(x => x.FeatureName == feature.Name).ToArray();
-                if (entries.Any())
+                if (entries.Length > 0)
                 {
                     DataEntry entry = entries[0];
                     Size imageSize = entry.Image.Size;
@@ -249,8 +249,8 @@ namespace XferSuite.Apps.SEYR
 
         private string CreateCycleRC(DataEntry d)
         {
-            return $"{(d.R - 1) * StampGrid.Width * ImageGrid.Width + (d.SR - 1) * StampGrid.Width + d.TR}, " +
-                   $"{(d.C - 1) * StampGrid.Height * ImageGrid.Height + (d.SC - 1) * StampGrid.Height + d.TC}";
+            return $"{((d.R - 1) * StampGrid.Width * ImageGrid.Width) + ((d.SR - 1) * StampGrid.Width) + d.TR}, " +
+                   $"{((d.C - 1) * StampGrid.Height * ImageGrid.Height) + ((d.SC - 1) * StampGrid.Height) + d.TC}";
         }
 
         public (DataEntry[], Criteria) GetLocation(Point p_in, bool cycle = false)
