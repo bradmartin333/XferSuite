@@ -157,13 +157,17 @@ let ``help and version`` () =
     Assert.Equal(Some(Json.Number 1.0), Json.field "analysisDefinition" v)
     Assert.Equal(Some(Json.String "1.0"), v |> Json.field "schemas" |> Option.bind (Json.field "xfersuite.inline.result"))
 
-[<Fact>]
-let ``the version is the app's`` () =
-    // MainMenu.cs is where the app's version is written; Set-Version.ps1 keeps them alike
+/// The repository's folder
+let private repo =
     let rec root (dir: DirectoryInfo) =
         if File.Exists(Path.Combine(dir.FullName, "XferSuite.sln")) then dir.FullName else root dir.Parent
 
-    let menu = File.ReadAllText(Path.Combine(root (DirectoryInfo AppContext.BaseDirectory), "XferSuite", "MainMenu.cs"))
+    root (DirectoryInfo AppContext.BaseDirectory)
+
+[<Fact>]
+let ``the version is the app's`` () =
+    // MainMenu.cs is where the app's version is written; Set-Version.ps1 keeps them alike
+    let menu = File.ReadAllText(Path.Combine(repo, "XferSuite", "MainMenu.cs"))
     let number (pattern: string) = Text.RegularExpressions.Regex.Match(menu, pattern).Groups.[1].Value
     Assert.Equal(number @"MajorVersion = (\d+);" + "." + number @"MinorVerson = (\d+);", Cli.version)
 
@@ -372,3 +376,9 @@ let ``the schema checker finds problems`` () =
             problems schema schema "" changed
             |> List.filter (fun p -> p.Contains "checks" || p.Contains "extra" || p.StartsWith ".analysisDefinition is")
         ))
+
+[<Fact>]
+let ``the sample file is the baseline's main file`` () =
+    // CI analyzes it on Windows and verifies the result on Linux and macOS
+    let sample = Path.Combine(repo, "samples", "inlinepositions-synthetic.txt")
+    Assert.Equal<string list>(mainFile (), File.ReadAllLines sample |> List.ofArray)
