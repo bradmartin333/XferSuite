@@ -144,8 +144,7 @@ namespace XferSuite.Apps.InlinePositions
             PrintList.ItemHeight = Math.Max(PrintList.ItemHeight, (2 * PrintList.Font.Height) + 6);
 
             _Paths = paths;
-            Metro.ReadResult result = Metro.readAll(_Paths);
-            _Raw = result.Positions;
+            Metro.ReadResult result = LoadData(new string[0][]);
             _Quality = result.Quality;
 
             foreach (string column in _Quality)
@@ -159,13 +158,10 @@ namespace XferSuite.Apps.InlinePositions
                 MakePrintPlot();
             });
 
-            if (result.Skipped > 0)
+            string[] warnings = Provenance.openWarnings(_Files, _Checks);
+            if (warnings.Length > 0)
                 Shown += (sender, e) => MessageBox.Show(
-                    $"Skipped {result.Skipped} row{(result.Skipped == 1 ? "" : "s")} that could not be read. " +
-                    (_Paths.Length == 1
-                        ? "The file may still be being written, or have damaged rows."
-                        : "A file may still be being written, or have damaged rows."),
-                    "XferSuite");
+                    string.Join(Environment.NewLine + Environment.NewLine, warnings), "XferSuite");
         }
 
         private bool InitializeData()
@@ -767,7 +763,7 @@ namespace XferSuite.Apps.InlinePositions
                     if (cols.Count == 3) filters.Add(cols.ToArray()); 
                 }
 
-                _Raw = Metro.filterData(filters.ToArray(), Metro.readAll(_Paths).Positions);
+                LoadData(filters.ToArray());
                 InitializeData();
             }        
             catch (Exception)

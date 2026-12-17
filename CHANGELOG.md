@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Cleaned up code style issues flagged by CodeFactor (explicit parentheses in arithmetic and simpler empty checks). Nothing changes in how the tools behave.
+- Inline Positions warns when it opens data with stamp sites measured more than once, prints with an unusual number of rows, or `Yield_Measure`/`Alignment_Measure` values that XferPrint doesn't write. Every row is still counted, so no number changes. Rows skipped because they use decimal commas are named as such, instead of blamed on a file still being written.
 
 ## [4.12] - 2026-12-11
 
