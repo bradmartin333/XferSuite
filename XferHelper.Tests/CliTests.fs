@@ -222,6 +222,35 @@ let ``verify finds the files beside the result, or as given, and matches`` () =
             File.Delete elsewhere)
 
 [<Fact>]
+let ``verify takes files with the same name in the order they were merged`` () =
+    // XferPrint names every file Inlinepositions.txt, so merged runs come from different folders
+    inFolder [] (fun folder ->
+        let run1, run2 = Path.Combine(folder, "run1"), Path.Combine(folder, "run2")
+        Directory.CreateDirectory run1 |> ignore
+        Directory.CreateDirectory run2 |> ignore
+        let a, b = Path.Combine(run1, "Inlinepositions.txt"), Path.Combine(run2, "Inlinepositions.txt")
+        File.WriteAllLines(a, mainFile ())
+        File.WriteAllLines(b, secondFile ())
+        let r = Path.Combine(folder, "r.json")
+        xfersuite [ "inline"; "analyze"; a; b; "--out"; r ] |> ignore
+
+        let status, _, _ = xfersuite [ "inline"; "verify"; r; a; b ]
+        Assert.Equal(Cli.Exit.Success, status)
+
+        // In the other order, each is in the other's place
+        let status, _, _ = xfersuite [ "inline"; "verify"; r; b; a ]
+        Assert.Equal(Cli.Exit.Mismatch, status)
+
+        // The result's folder can't hold both
+        let status, _, stderr = xfersuite [ "inline"; "verify"; r ]
+        Assert.Equal(Cli.Exit.Usage, status)
+        Assert.Contains("in the order they were merged", stderr)
+
+        // One file too many
+        let status, _, _ = xfersuite [ "inline"; "verify"; r; a; b; a ]
+        Assert.Equal(Cli.Exit.Usage, status))
+
+[<Fact>]
 let ``verify reports a changed file or a changed number, with exit code 4`` () =
     inFolder [ "a.txt", mainFile () ] (fun folder ->
         let a, r = Path.Combine(folder, "a.txt"), Path.Combine(folder, "r.json")

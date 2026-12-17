@@ -68,7 +68,7 @@ let help =
           "      Check files without analyzing them"
           "  xfersuite inline verify <result.json> [<file>...] [--out <file>]"
           "      Analyze a result's files again and compare. Files are found by name beside the"
-          "      result unless they are given."
+          "      result unless they are given, in the order they were merged."
           "  xfersuite schema inline-result [--out <file>]"
           "      Write the JSON Schema of the result"
           "  xfersuite version [--json]"
@@ -326,15 +326,33 @@ let private verify (args: string list) (out: TextWriter) (err: TextWriter) (now:
 
     let folder = Path.GetDirectoryName(Path.GetFullPath resultPath)
 
+    // XferPrint names every file Inlinepositions.txt, so inputs often share a name. Each given
+    // file is used once, in order, for the next input with its name.
+    let mutable unused = given
+
     let locate (name: string) =
         let byName comparison =
-            given |> List.tryFind (fun g -> String.Equals(Path.GetFileName g, name, comparison))
+            unused |> List.tryFindIndex (fun g -> String.Equals(Path.GetFileName g, name, comparison))
 
         match byName StringComparison.Ordinal |> Option.orElse (byName StringComparison.OrdinalIgnoreCase) with
-        | Some path -> path
+        | Some i ->
+            let path = List.item i unused
+            unused <- List.removeAt i unused
+            path
+        | None when names |> List.filter (fun n -> n = name) |> List.length > 1 ->
+            usage (
+                sprintf
+                    "The result has %d inputs named %s. Give the files after the result, in the order they were merged"
+                    (names |> List.filter (fun n -> n = name) |> List.length)
+                    name
+            )
         | None -> Path.Combine(folder, name)
 
     let paths = names |> List.map locate
+
+    match unused with
+    | [] -> ()
+    | extra :: _ -> usage (sprintf "%s is one file more than the result's inputs named %s" extra (Path.GetFileName extra))
     checkInputs err paths
     let run = Report.run (Array.ofList paths) p
     let differences = Report.differences stored (Report.result run version now)
