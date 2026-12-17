@@ -193,3 +193,36 @@ let ``Baseline: Copy Stats with each print's fitted transform removed`` () =
               317.53518463713931, 10.512232415902115, -22.562638474298005, 0.91479664212524137, 0.93476711878489327
               -0.25253490538561318, 80.2330116742974, -14.790473049566318, 1.6493625966529533, 1.5851523858332883
               -11.103139314826036, 166.77766409924851, -51.423229908718149, 0.53911324851561593, 0.73989149106295737 ])
+
+let private assertEntropy (expected: float list) (actual: float []) =
+    Assert.Equal(expected.Length, actual.Length)
+
+    for e, a in Seq.zip expected actual do
+        near e a
+
+[<Fact>]
+let ``Baseline: entropy of the vectors, with the median error and with each print's fit removed`` () =
+    onMain (fun paths ->
+        entropy "Vectors" false paths
+        |> assertEntropy [ 0.47184953734868168; 0.85280399095539072; 0.87024747756883714; 0.67627233414759624 ]
+
+        entropy "Vectors" true paths
+        |> assertEntropy [ 0.44799988493440679; 0.72298162043039715; 0.8983390021578358; 0.61500104792103394 ])
+
+[<Fact>]
+let ``Baseline: entropy of the angle error`` () =
+    onMain (fun paths ->
+        entropy "Angle" false paths
+        |> assertEntropy [ 0.96998026659995085; 0.981378100871502; 0.97686105290762881; 0.95715285096058322 ]
+
+        entropy "Angle" true paths
+        |> assertEntropy [ 0.96998026659995085; 0.981378100871502; 0.97744756548855594; 0.95715285096058322 ])
+
+[<Fact>]
+let ``Baseline: entropy of quality columns`` () =
+    onMain (fun paths ->
+        entropy "Target_Score" false paths
+        |> assertEntropy [ 0.96779871659189276; 0.97820406399767379; 0.98360932173720206; 0.96316484023496951 ]
+
+        entropy "Source_Contrast" false paths
+        |> assertEntropy [ 0.93129213986231429; 0.98187039937565757; 0.97023224965302524; 0.9625700878085387 ])

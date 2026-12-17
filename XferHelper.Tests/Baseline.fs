@@ -386,3 +386,38 @@ let copyStats (printThresholdX: float32) (printThresholdY: float32) (removeMedia
 
         prints
         |> Array.map (fun p -> Placement.summarize (Metro.printFrom passingByPrint p))
+
+/// <summary>
+/// Each print's entropy for a plot type, which Copy Stats copies when Print Color By Entropy is
+/// on, by MakePrintPlot's and PrintEntropy's calls at the default print thresholds
+/// </summary>
+let entropy (plotType: string) (removeFittedTransform: bool) (paths: string []) =
+    let raw = (Metro.readAll paths).Positions
+    let _, data = Metro.missingData raw
+    let prints = Metro.prints raw |> Array.distinct
+
+    let passing, xMedian, yMedian =
+        if removeFittedTransform then
+            let byPrint = Metro.groupByPrint data
+
+            prints
+            |> Array.collect (fun p -> Placement.removePrintFit 1.5 1.5 (Metro.printFrom byPrint p) |> snd),
+            0.0,
+            0.0
+        else
+            let xMedian, yMedian = Metro.xErrorMedian data, Metro.yErrorMedian data
+            Metro.within 1.5 1.5 xMedian yMedian data, xMedian, yMedian
+
+    let isQuality = plotType <> "Vectors" && plotType <> "Angle"
+    let source = if isQuality then fst (Metro.withQuality plotType data) else passing
+    let byPrint = Metro.groupByPrint source
+    let printData = prints |> Array.map (Metro.printFrom byPrint)
+
+    match plotType with
+    | "Vectors" ->
+        Stats.sharedEntropy2D
+            8
+            (printData
+             |> Array.map (fun d -> d |> Array.map (fun p -> p.XE - xMedian), d |> Array.map (fun p -> p.YE - yMedian)))
+    | "Angle" -> Stats.sharedEntropy 16 (printData |> Array.map (Array.map (fun p -> p.AE)))
+    | _ -> Stats.sharedEntropy 16 (printData |> Array.map (Array.map (Metro.quality plotType)))
