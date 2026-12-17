@@ -101,3 +101,9 @@ let ``differences lists the paths where two values differ, as written`` () =
     )
 
     Assert.Empty(differences a a)
+
+[<Fact>]
+let ``compact writes a value on one line`` () =
+    let v = parse "{\"a\": [1, {\"b\": \"x y\"}], \"c\": {}, \"d\": null}"
+    Assert.Equal("{\"a\":[1,{\"b\":\"x y\"}],\"c\":{},\"d\":null}", compact v)
+    Assert.Equal(v, parse (compact v))

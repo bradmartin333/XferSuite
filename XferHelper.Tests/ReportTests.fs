@@ -231,7 +231,59 @@ let ``validation and errors have their schemas`` () =
         Assert.Equal("[1, 2, 1, 1]", text [ "checks"; "oddPrints"; "0"; "region" ] v)
         Assert.Equal("101", text [ "checks"; "oddPrints"; "0"; "rows" ] v))
 
-    let e = Report.error "USAGE" "Bad" null
+    let e = Report.error "USAGE" "Bad" null None
     Assert.Equal("\"xfersuite.error\"", text [ "schema" ] e)
     Assert.Equal(None, Json.field "file" e)
-    Assert.Equal("\"a.txt\"", text [ "file" ] (Report.error "FILE_NOT_FOUND" "Missing" "a.txt"))
+    Assert.Equal(None, Json.field "line" e)
+    let m = Report.error "INPUT_MISSING_COLUMNS" "Missing" "a.txt" (Some 1)
+    Assert.Equal("\"a.txt\"", text [ "file" ] m)
+    Assert.Equal("1", text [ "line" ] m)
+
+let private set (path: string list) (value: Json.Value) (v: Json.Value) =
+    let rec go path v =
+        match path, v with
+        | [], _ -> value
+        | step :: rest, Json.Object fields ->
+            if fields |> List.exists (fun (n, _) -> n = step) then
+                Json.Object(fields |> List.map (fun (n, x) -> if n = step then n, go rest x else n, x))
+            else
+                Json.Object(fields @ [ step, go rest Json.Null ])
+        | step :: rest, Json.Array items -> Json.Array(items |> List.mapi (fun i x -> if string i = step then go rest x else x))
+        | _ -> failwith "Bad path"
+
+    go path v
+
+[<Fact>]
+let ``differences leave out when and by what a result was made, and fields from newer versions`` () =
+    withFile (mainFile ()) (fun path ->
+        let run = Report.run [| path |] Report.defaults
+        let recomputed = Report.result run "5.0" at
+
+        let stored =
+            Report.result run "5.1" (at.AddDays 3.0)
+            |> set [ "inputs"; "0"; "lastModified" ] (Json.String "2020-01-01T00:00:00Z")
+            |> set [ "future" ] (Json.int 1)
+            |> set [ "prints"; "2"; "future" ] (Json.String "x")
+
+        Assert.Empty(Report.differences stored recomputed))
+
+[<Fact>]
+let ``differences finds changed, missing and extra values`` () =
+    withFile (mainFile ()) (fun path ->
+        let recomputed = Report.result (Report.run [| path |] Report.defaults) "5.0" at
+
+        let stored =
+            recomputed
+            |> set [ "totals"; "pass" ] (Json.int 396)
+            |> set [ "inputs"; "0"; "sha256" ] (Json.String "0")
+
+        let withoutWarnings =
+            match stored with
+            | Json.Object fields -> Json.Object(fields |> List.filter (fun (n, _) -> n <> "warnings"))
+            | v -> v
+
+        let found = Report.differences withoutWarnings recomputed |> List.map (fun (p, _, _) -> p)
+        Assert.Equal<string list>([ "inputs[0].sha256"; "totals.pass"; "warnings" ], found)
+
+        let fewerPrints = recomputed |> set [ "prints" ] (Json.Array [])
+        Assert.Contains("prints[0]", Report.differences fewerPrints recomputed |> List.map (fun (p, _, _) -> p)))

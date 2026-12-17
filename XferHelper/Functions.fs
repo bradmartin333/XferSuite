@@ -694,6 +694,14 @@ module Json =
         go "" value
         sb.ToString()
 
+    /// Writes a value on one line, without spaces
+    let rec compact (value: Value) =
+        match value with
+        | Array items -> "[" + (items |> List.map compact |> String.concat ",") + "]"
+        | Object fields ->
+            "{" + (fields |> List.map (fun (name, item) -> quote name + ":" + compact item) |> String.concat ",") + "}"
+        | _ -> scalarText value
+
     /// <summary>Reads JSON text</summary>
     /// <exception cref="System.FormatException">The text isn't JSON</exception>
     let parse (text: string) =
@@ -1631,9 +1639,8 @@ module Report =
           PrintStats: Analysis.PrintStats
           Parameters: Parameters }
 
-    /// Reads, filters and analyzes files as the app does
-    let run (paths: string []) (p: Parameters) =
-        let input = Provenance.readAll paths
+    /// Filters and analyzes files already read, as the app does
+    let ofInput (input: Provenance.Input) (p: Parameters) =
         let raw = Metro.filterData p.Filters input.Data.Positions
         let result = Analysis.analyze (float p.ThresholdX) (float p.ThresholdY) raw
         let prints = result.Prints |> Array.map (fun x -> x.Name)
@@ -1650,6 +1657,9 @@ module Report =
                 result.Data
                 prints
           Parameters = p }
+
+    /// Reads, filters and analyzes files as the app does
+    let run (paths: string []) (p: Parameters) = ofInput (Provenance.readAll paths) p
 
     let private time (t: DateTimeOffset) =
         Json.String(t.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", invariant))
@@ -1833,6 +1843,43 @@ module Report =
         Json.write (result r appVersion generatedAt) + "\n"
 
     /// <summary>
+    /// Where a stored result differs from the same result computed again, as Json.differences
+    /// lists them. What only says when or by what it was made is left out: generatedAt, app and
+    /// each input's lastModified, which copying or checking out a file changes. So are fields
+    /// the stored result has that this version doesn't write, from a newer minor version.
+    /// </summary>
+    let differences (stored: Json.Value) (recomputed: Json.Value) =
+        let withoutTimes (v: Json.Value) =
+            match v with
+            | Json.Object fields ->
+                Json.Object [ for name, item in fields do
+                                  match name, item with
+                                  | ("generatedAt" | "app"), _ -> ()
+                                  | "inputs", Json.Array inputs ->
+                                      name,
+                                      Json.Array [ for input in inputs ->
+                                                       match input with
+                                                       | Json.Object f -> Json.Object(f |> List.filter (fun (n, _) -> n <> "lastModified"))
+                                                       | _ -> input ]
+                                  | _ -> name, item ]
+            | _ -> v
+
+        // The stored value, without the object fields the recomputed one doesn't have
+        let rec known (shape: Json.Value) (v: Json.Value) =
+            match shape, v with
+            | Json.Object _, Json.Object fields ->
+                Json.Object [ for name, item in fields do
+                                  match Json.field name shape with
+                                  | Some s -> name, known s item
+                                  | None -> () ]
+            | Json.Array shapes, Json.Array items ->
+                Json.Array(items |> List.mapi (fun i item -> List.tryItem i shapes |> Option.fold (fun x s -> known s x) item))
+            | _ -> v
+
+        let r = withoutTimes recomputed
+        Json.differences (known r (withoutTimes stored)) r
+
+    /// <summary>
     /// The checks of files, without analysis: the facts of each, the checks, the tool's verdict
     /// and the warnings that don't depend on parameters
     /// </summary>
@@ -1854,14 +1901,17 @@ module Report =
 
     /// <summary>
     /// An error in the shape every command line error has. The code is a stable string, and
-    /// file is left out when there is none.
+    /// file and line are left out when there are none.
     /// </summary>
-    let error (code: string) (message: string) (file: string) =
+    let error (code: string) (message: string) (file: string) (line: int option) =
         Json.Object [ "schema", Json.String ErrorSchema
                       "schemaVersion", Json.String SchemaVersion
                       "code", Json.String code
                       "message", Json.String message
-                      if not (isNull file) then "file", Json.String file ]
+                      if not (isNull file) then "file", Json.String file
+                      match line with
+                      | Some n -> "line", Json.int n
+                      | None -> () ]
 
 /// Simulates a print cycle: where the stage goes to pick, print and clean for each
 /// transfer of a transfer map, from an XferPrint recipe (.xrec) and tool config
