@@ -12,6 +12,9 @@ namespace XferSuite
         public static int MinorVerson = 12;
         public static readonly Settings Settings = new Settings();
 
+        /// <summary>Inlinepositions files given when XferSuite was started, to open once it shows</summary>
+        private readonly string[] _StartFiles = new string[0];
+
         public MainMenu()
         {
             InitializeComponent();
@@ -21,6 +24,12 @@ namespace XferSuite
                 ToolTip tip = new ToolTip { InitialDelay = 0 };
                 tip.SetToolTip(b, b.AccessibleName);
             }
+        }
+
+        /// <param name="files">Inlinepositions files to open in Inline Positions, merged, once the menu shows</param>
+        public MainMenu(string[] files) : this()
+        {
+            _StartFiles = files ?? new string[0];
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -182,6 +191,17 @@ namespace XferSuite
         private void MainMenu_Load(object sender, EventArgs e)
         {
             Settings.CheckForUpdates();
+            if (_StartFiles.Length > 0) BeginInvoke(new Action(OpenStartFiles));
+        }
+
+        /// <summary>Opens the files XferSuite was started with, as if chosen in Inline Positions' open dialog</summary>
+        private void OpenStartFiles()
+        {
+            string[] missing = _StartFiles.Where(path => !File.Exists(path)).ToArray();
+            if (missing.Length > 0)
+                MessageBox.Show("Can't find\n\n" + string.Join("\n", missing), "XferSuite");
+            string[] found = _StartFiles.Where(File.Exists).Select(Path.GetFullPath).ToArray();
+            if (found.Length > 0) CreateForm(0, found);
         }
     }
 }

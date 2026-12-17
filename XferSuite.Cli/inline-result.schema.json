@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "XferSuite Inline Positions result",
+  "description": "What XferSuite computed from Inlinepositions files, written by the app beside each exported image and by the xfersuite command line. A minor schema version only adds fields, and readers ignore fields they don't know. A major version changes meaning. Numbers are rounded to 6 decimal places, and a number that can't be computed is null.",
+  "type": "object",
+  "required": ["schema", "schemaVersion", "analysisDefinition", "generatedAt", "app", "inputs", "parameters", "totals", "toolVerdict", "checks", "prints", "warnings"],
+  "properties": {
+    "schema": { "const": "xfersuite.inline.result" },
+    "schemaVersion": { "type": "string", "pattern": "^1\\.[0-9]+$" },
+    "analysisDefinition": {
+      "description": "The rules the numbers were computed by. A number is never reused for other rules. Definition 1: a row is missing if Yield_Measure is FAIL and Alignment_Measure is NA, fails if Yield_Measure is PASS and its error is outside a threshold, and passes otherwise.",
+      "type": "integer"
+    },
+    "generatedAt": { "description": "When the result was made, in UTC", "type": "string", "format": "date-time" },
+    "app": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string" }
+      }
+    },
+    "inputs": {
+      "description": "The files, in the order they were merged",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "sha256", "lastModified", "rows", "skipped", "decimalCommaRows"],
+        "properties": {
+          "name": { "description": "The file's name, without its folder", "type": "string" },
+          "sha256": { "description": "SHA-256 of the bytes that were read, in lowercase hex", "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "lastModified": { "description": "When the file was last written, in UTC", "type": "string", "format": "date-time" },
+          "rows": { "description": "Data rows read", "$ref": "#/$defs/count" },
+          "skipped": { "description": "Data rows that could not be read", "$ref": "#/$defs/count" },
+          "decimalCommaRows": { "description": "Skipped rows that use decimal commas", "$ref": "#/$defs/count" }
+        }
+      }
+    },
+    "parameters": {
+      "description": "Everything the numbers depend on. xfersuite inline analyze --params reads this object, or a whole result, to use them again.",
+      "type": "object",
+      "required": ["thresholdXUm", "thresholdYUm", "targetSigmaUm", "targetYieldPct", "filters", "printThresholdXUm", "printThresholdYUm", "removeMedianError", "removeFittedTransform"],
+      "properties": {
+        "thresholdXUm": { "description": "A placed row's X error must be within this to pass, in µm", "type": "number" },
+        "thresholdYUm": { "description": "A placed row's Y error must be within this to pass, in µm", "type": "number" },
+        "targetSigmaUm": { "description": "The 3σ target the app's plots show, in µm", "type": "number" },
+        "targetYieldPct": { "description": "The yield target the app's plots show, in percent", "type": "number" },
+        "filters": {
+          "description": "Rows kept for analysis: only those that match every filter",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["field", "comparison", "value"],
+            "properties": {
+              "field": { "enum": ["Num", "X", "Y", "RR", "RC", "R", "C", "SR", "SC", "XE", "YE", "AE", "TScore", "TContrast", "SScore", "SContrast"] },
+              "comparison": { "enum": ["<", ">", "<=", ">=", "==", "!="] },
+              "value": { "description": "A number, as typed. Positions and errors are in mm.", "type": "string" }
+            }
+          }
+        },
+        "printThresholdXUm": { "description": "The X threshold for the placement numbers of each print, in µm", "type": "number" },
+        "printThresholdYUm": { "description": "The Y threshold for the placement numbers of each print, in µm", "type": "number" },
+        "removeMedianError": { "description": "Whether the median error was taken out before the placement numbers", "type": "boolean" },
+        "removeFittedTransform": { "description": "Whether a fitted transform was taken out before the placement numbers", "type": "boolean" }
+      }
+    },
+    "totals": {
+      "type": "object",
+      "required": ["rows", "pass", "fail", "missing", "functionalYieldPct", "printYieldPct", "x", "y"],
+      "properties": {
+        "rows": { "description": "Rows after filtering", "$ref": "#/$defs/count" },
+        "pass": { "$ref": "#/$defs/count" },
+        "fail": { "$ref": "#/$defs/count" },
+        "missing": { "$ref": "#/$defs/count" },
+        "functionalYieldPct": { "description": "Passing rows, in percent of rows", "$ref": "#/$defs/numberOrNull" },
+        "printYieldPct": { "description": "Placed rows, passing or failing, in percent of rows", "$ref": "#/$defs/numberOrNull" },
+        "x": { "$ref": "#/$defs/errorStats" },
+        "y": { "$ref": "#/$defs/errorStats" }
+      }
+    },
+    "toolVerdict": {
+      "description": "The tool's own verdict in the files, and where it differs from XferSuite's",
+      "type": "object",
+      "required": ["pass", "fail", "failedButPassed", "passedButFailed"],
+      "properties": {
+        "pass": { "$ref": "#/$defs/count" },
+        "fail": { "$ref": "#/$defs/count" },
+        "failedButPassed": { "description": "Positions the tool failed that XferSuite passes", "$ref": "#/$defs/count" },
+        "passedButFailed": { "description": "Positions the tool passed that XferSuite fails", "$ref": "#/$defs/count" }
+      }
+    },
+    "checks": {
+      "type": "object",
+      "required": ["duplicateRows", "duplicateSites", "usualPrintRows", "unknownTokenRows"],
+      "properties": {
+        "duplicateRows": { "description": "Extra rows for sites measured more than once. Every row is counted.", "$ref": "#/$defs/count" },
+        "duplicateSites": { "description": "Sites measured more than once", "$ref": "#/$defs/count" },
+        "usualPrintRows": { "description": "The number of rows most prints have", "$ref": "#/$defs/count" },
+        "unknownTokenRows": { "description": "Rows with Yield_Measure and Alignment_Measure values XferPrint doesn't write", "$ref": "#/$defs/count" }
+      }
+    },
+    "prints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["index", "region", "rows", "pass", "functionalYieldPct", "x", "y", "placement"],
+        "properties": {
+          "index": { "description": "The print's number, from 1, in the order of the data", "type": "integer" },
+          "region": {
+            "description": "RR, RC, R and C",
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": { "type": "integer" }
+          },
+          "rows": { "$ref": "#/$defs/count" },
+          "pass": { "$ref": "#/$defs/count" },
+          "functionalYieldPct": { "$ref": "#/$defs/numberOrNull" },
+          "x": { "$ref": "#/$defs/printErrorStats" },
+          "y": { "$ref": "#/$defs/printErrorStats" },
+          "placement": {
+            "description": "The numbers of the app's Quality tab, at the print thresholds",
+            "type": "object",
+            "required": ["rotationUrad", "scalePpm", "majorAxisDeg", "residualX3SigmaUm", "residualY3SigmaUm", "residualRotationUrad"],
+            "properties": {
+              "rotationUrad": { "description": "In µrad", "$ref": "#/$defs/numberOrNull" },
+              "scalePpm": { "description": "In ppm", "$ref": "#/$defs/numberOrNull" },
+              "majorAxisDeg": { "description": "The angle of the errors' major axis, in degrees", "$ref": "#/$defs/numberOrNull" },
+              "residualX3SigmaUm": { "description": "In µm", "$ref": "#/$defs/numberOrNull" },
+              "residualY3SigmaUm": { "description": "In µm", "$ref": "#/$defs/numberOrNull" },
+              "residualRotationUrad": { "description": "In µrad. Null unless a fitted transform was taken out.", "$ref": "#/$defs/numberOrNull" }
+            }
+          }
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "message"],
+        "properties": {
+          "code": {
+            "description": "Never changes meaning. DECIMAL_COMMA_ROWS, SKIPPED_ROWS, DUPLICATE_SITES, ODD_PRINT_ROWS, UNKNOWN_TOKENS or TOOL_VERDICT_DIFFERS, and others in later versions.",
+            "type": "string"
+          },
+          "message": { "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "numberOrNull": { "type": ["number", "null"] },
+    "errorStats": {
+      "description": "Of the passing rows' errors, in µm",
+      "type": "object",
+      "required": ["medianUm", "threeSigmaUm"],
+      "properties": {
+        "medianUm": { "$ref": "#/$defs/numberOrNull" },
+        "threeSigmaUm": { "$ref": "#/$defs/numberOrNull" }
+      }
+    },
+    "printErrorStats": {
+      "description": "Of the print's passing rows' errors, in µm",
+      "type": "object",
+      "required": ["summaryUm", "threeSigmaUm"],
+      "properties": {
+        "summaryUm": {
+          "description": "The minimum, lower quartile, median, upper quartile and maximum, or null if no row passes",
+          "oneOf": [
+            { "type": "array", "minItems": 5, "maxItems": 5, "items": { "type": "number" } },
+            { "type": "null" }
+          ]
+        },
+        "threeSigmaUm": { "$ref": "#/$defs/numberOrNull" }
+      }
+    }
+  }
+}

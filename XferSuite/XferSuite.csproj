@@ -266,6 +266,10 @@
       <DependentUpon>MetroGraphs.cs</DependentUpon>
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Apps\InlinePositions\MetroGraphs.Provenance.cs">
+      <DependentUpon>MetroGraphs.cs</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Apps\InlinePositions\MetroGraphs.Designer.cs">
       <DependentUpon>MetroGraphs.cs</DependentUpon>
     </Compile>

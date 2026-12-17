@@ -130,14 +130,8 @@ namespace XferSuite.Apps.InlinePositions
             }
         }
 
-        private const string Vectors = "Vectors";
-        private const string Angle = "Angle";
-
-        /// <summary>Bins for the entropy of one value, such as angle error or a score</summary>
-        private const int EntropyBins = 16;
-
-        /// <summary>Bins along each of X and Y error for the entropy of the vectors</summary>
-        private const int VectorEntropyBins = 8;
+        private const string Vectors = Analysis.VectorsPlot;
+        private const string Angle = Analysis.AnglePlot;
 
         /// <summary>Vectors, Angle and the quality columns, in the order of the plot type list</summary>
         private string[] _PlotTypes;
@@ -252,52 +246,21 @@ namespace XferSuite.Apps.InlinePositions
             string type = PlotType;
             if (type == null || _Data == null) return;
 
-            double xErrorMedian = 0;
-            double yErrorMedian = 0;
-            if (RemoveMedianError && _Data.Length > 0)
-            {
-                xErrorMedian = Metro.xErrorMedian(_Data);
-                yErrorMedian = Metro.yErrorMedian(_Data);
-            }
-
-            // Vectors, Angle and the stats use the positions within the print thresholds.
-            // A quality column shows every placed position with a value; missing positions
-            // are left out, as the files give them 999 in every column.
-            Metro.Position[] passing;
+            string[] prints = _Prints.ToArray();
             double[] listBefore = _Summaries == null ? null : PrintListValues();
-            if (RemoveFittedTransform)
-            {
-                // Each print's transform is fitted around its own median error, so a shifted print
-                // still has positions to fit. The vectors, pass/fail, entropy and the residual stats
-                // then use the error the transform leaves, with the thresholds centered on zero.
-                IDictionary<string, Metro.Position[]> byPrint = Metro.groupByPrint(_Data);
-                Tuple<Placement.Summary, Metro.Position[]>[] removed = _Prints
-                    .Select(p => Placement.removePrintFit(PrintThresholdX, PrintThresholdY, Metro.printFrom(byPrint, p)))
-                    .ToArray();
-                UpdateStats(removed.Select(r => r.Item1));
-                passing = removed.SelectMany(r => r.Item2).ToArray();
-                xErrorMedian = 0;
-                yErrorMedian = 0;
-                // The rotation each print has left, for the print list pictures
-                _ResidualRotation = removed.Select(r => Placement.summarize(r.Item2).Rotation).ToArray();
-            }
-            else
-            {
-                passing = Metro.within(PrintThresholdX, PrintThresholdY, xErrorMedian, yErrorMedian, _Data);
-                // Fitted to the passing positions, so failed positions don't skew the stats
-                IDictionary<string, Metro.Position[]> passingByPrint = Metro.groupByPrint(passing);
-                UpdateStats(_Prints.Select(p => Placement.summarize(Metro.printFrom(passingByPrint, p))));
-                _ResidualRotation = null;
-            }
+            Analysis.PrintStats stats = Analysis.printStats(PrintThresholdX, PrintThresholdY, RemoveMedianError, RemoveFittedTransform, _Data, prints);
+            UpdateStats(stats.Summaries);
+            // The rotation each print has left, for the print list pictures
+            _ResidualRotation = stats.ResidualRotation;
             RedrawPrintListIfChanged(listBefore);
 
-            bool isQuality = type != Vectors && type != Angle;
-            Metro.Position[] source = isQuality ? Metro.withQuality(type, _Data).Item1 : passing;
-            IDictionary<string, Metro.Position[]> sourceByPrint = Metro.groupByPrint(source);
-            Metro.Position[][] printData = _Prints.Select(p => Metro.printFrom(sourceByPrint, p)).ToArray();
+            // The vectors are drawn less the median error that was removed
+            double xErrorMedian = stats.XErrorMedian;
+            double yErrorMedian = stats.YErrorMedian;
+            Metro.Position[][] printData = Analysis.plotData(type, stats, _Data, prints);
 
             // Every print's entropy, not just the shown ones', so a value doesn't change with the selection
-            _Entropy = ColorByEntropy ? PrintEntropy(type, printData, xErrorMedian, yErrorMedian) : null;
+            _Entropy = ColorByEntropy ? Analysis.entropy(type, stats, printData) : null;
 
             List<int> shown = ShownPrints();
 
@@ -411,24 +374,6 @@ namespace XferSuite.Apps.InlinePositions
             AddPositionAxes(model, printPlot, xMin, xMax, yMin, yMax);
 
             printPlot.Model = model;
-        }
-
-        /// <summary>
-        /// How spread out each print's values are for the plot type, from 0 (all alike) to 1
-        /// (spread evenly). Every print shares the same bins, so prints can be compared.
-        /// Vectors use the X and Y errors together, after removing the median error.
-        /// </summary>
-        private static double[] PrintEntropy(string type, Metro.Position[][] printData, double xErrorMedian, double yErrorMedian)
-        {
-            if (type == Vectors)
-                return Stats.sharedEntropy2D(VectorEntropyBins, printData
-                    .Select(d => Tuple.Create(
-                        d.Select(p => p.XE - xErrorMedian).ToArray(),
-                        d.Select(p => p.YE - yErrorMedian).ToArray()))
-                    .ToArray());
-            if (type == Angle)
-                return Stats.sharedEntropy(EntropyBins, printData.Select(d => d.Select(p => p.AE).ToArray()).ToArray());
-            return Stats.sharedEntropy(EntropyBins, printData.Select(d => d.Select(p => Metro.quality(type, p)).ToArray()).ToArray());
         }
 
         /// <summary>
@@ -548,7 +493,8 @@ namespace XferSuite.Apps.InlinePositions
                     };
                     if (_Entropy != null) row.Add(StatsTable.Format(_Entropy[i], "F3"));
                     return row.ToArray();
-                }));
+                }),
+                PrintFooter(false));
         }
 
         private void BtnSavePlot_Click(object sender, EventArgs e)
@@ -575,8 +521,10 @@ namespace XferSuite.Apps.InlinePositions
                             g.FillRectangle(Brushes.White, new Rectangle(Point.Empty, bmp.Size));
                             DrawPlot(g, printPlot, new Rectangle(Point.Empty, bmp.Size));
                         }
-                        bmp.Save(saveFileDialog.FileName);
+                        using (Bitmap output = WithFooter(bmp, PrintFooter(true)))
+                            output.Save(saveFileDialog.FileName);
                     }
+                    SaveResult(saveFileDialog.FileName);
                 }
             }
         }
