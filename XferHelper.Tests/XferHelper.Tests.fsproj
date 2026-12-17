@@ -19,6 +19,7 @@
     <Compile Include="AnalysisTests.fs" />
     <Compile Include="JsonTests.fs" />
     <Compile Include="ReportTests.fs" />
+    <Compile Include="CliTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -33,5 +34,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\XferHelper\XferHelper.fsproj" />
+    <ProjectReference Include="..\XferSuite.Cli\XferSuite.Cli.fsproj" />
   </ItemGroup>
 </Project>

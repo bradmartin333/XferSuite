@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- net472 is what the installer puts beside the app, so it needs no .NET install.
+         net10.0 is published self-contained for Windows, Linux and macOS. -->
+    <TargetFrameworks>net472;net10.0</TargetFrameworks>
+    <AssemblyName>xfersuite</AssemblyName>
+    <RootNamespace>XferSuite.Cli</RootNamespace>
+    <Platforms>AnyCPU;x64</Platforms>
+
+    <!-- Set by scripts/Set-Version.ps1, with the app's version -->
+    <Version>4.12</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Cli.fs" />
+    <Compile Include="Program.fs" />
+    <EmbeddedResource Include="inline-result.schema.json" LogicalName="inline-result.schema.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\XferHelper\XferHelper.fsproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The app's version, so the installed copy can share it -->
+    <PackageReference Update="FSharp.Core" Version="6.0.0" />
+  </ItemGroup>
+</Project>

@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Several Inlinepositions files can be selected at once, and open merged in one Inline Positions window. Data filters apply to every merged file.
 - Inline Positions exports say where their numbers came from. Save Summary and Save Plot images end with a footer, and Copy Stats ends with the same lines: each file's name, SHA-256 and last-modified time, the rows read and skipped, the parameters and data filters used, the tool's own pass and fail counts, any warnings, and the XferSuite version, analysis definition and export time. Save Summary also warns where the tool's own verdict differs from XferSuite's at the thresholds used. No number changes.
+- A command line tool, `xfersuite`, for scripts and other systems. `xfersuite inline analyze` reads Inlinepositions files as Inline Positions does and writes its numbers as JSON: counts, yields, medians and 3σ, each print's stats, the files' SHA-256 hashes, the parameters and the warnings. `xfersuite inline validate` checks files without analyzing them, and `xfersuite inline verify` analyzes a saved result's files again and reports any difference. `xfersuite schema inline-result` writes the JSON's schema, and `xfersuite --help` lists the options and exit codes. Errors are one line of JSON with a code that never changes meaning.
 
 ### Changed
 
