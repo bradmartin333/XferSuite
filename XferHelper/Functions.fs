@@ -1062,26 +1062,34 @@ module Provenance =
     /// Odd prints named in one warning, before the rest are only counted
     let private oddPrintsNamed = 5
 
-    /// The warnings that don't depend on the parameters, for when the data is read
-    let openWarnings (files: FileFacts []) (checks: Checks) =
+    /// <summary>
+    /// The warnings that don't depend on the parameters, each with a code that never changes
+    /// meaning: DECIMAL_COMMA_ROWS, SKIPPED_ROWS, DUPLICATE_SITES, ODD_PRINT_ROWS and
+    /// UNKNOWN_TOKENS
+    /// </summary>
+    let warnings (files: FileFacts []) (checks: Checks) =
         let skipped = files |> Array.sumBy (fun f -> f.Skipped)
         let commas = files |> Array.sumBy (fun f -> f.CommaRows)
 
         [| if commas > 0 then
+               "DECIMAL_COMMA_ROWS",
                sprintf "Skipped %s that use decimal commas, such as 0,00037. XferSuite reads only decimal points." (count commas "row" "rows")
            if skipped > commas then
+               "SKIPPED_ROWS",
                sprintf
                    "Skipped %s that could not be read. %s may still be being written, or have damaged rows."
                    (count (skipped - commas) "row" "rows")
                    (if files.Length = 1 then "The file" else "A file")
            if checks.DuplicateSites > 0 then
+               "DUPLICATE_SITES",
                sprintf
                    "%s measured more than once, adding %s. Every row is counted."
                    (count checks.DuplicateSites "site was" "sites were")
                    (count checks.DuplicateRows "row" "rows")
            match checks.OddPrints with
            | [||] -> ()
-           | [| print, rows |] -> sprintf "Print %s has %s. Most prints have %d." print (count rows "row" "rows") checks.UsualPrintRows
+           | [| print, rows |] ->
+               "ODD_PRINT_ROWS", sprintf "Print %s has %s. Most prints have %d." print (count rows "row" "rows") checks.UsualPrintRows
            | odd ->
                let named =
                    odd
@@ -1095,14 +1103,22 @@ module Provenance =
                    else
                        ""
 
-               sprintf "%d prints don't have the usual %d rows: %s%s." odd.Length checks.UsualPrintRows named more
+               "ODD_PRINT_ROWS", sprintf "%d prints don't have the usual %d rows: %s%s." odd.Length checks.UsualPrintRows named more
            if checks.UnknownTokenRows > 0 then
+               "UNKNOWN_TOKENS",
                sprintf
                    "%s Yield_Measure/Alignment_Measure values that XferPrint doesn't write: %s. They may be counted as passing."
                    (count checks.UnknownTokenRows "row has" "rows have")
                    (checks.UnknownTokens
                     |> Array.map (fun (tokens, n) -> sprintf "%s (%d)" tokens n)
                     |> String.concat ", ") |]
+
+    /// The warnings that don't depend on the parameters, for when the data is read
+    let openWarnings (files: FileFacts []) (checks: Checks) = warnings files checks |> Array.map snd
+
+    /// The code of disagreementWarning
+    [<Literal>]
+    let ToolVerdictDiffers = "TOOL_VERDICT_DIFFERS"
 
     /// <returns>A warning that the tool's verdict differs from XferSuite's, from disagreements, or null if it doesn't</returns>
     let disagreementWarning (toolFailedPassed: int, toolPassedFailed: int) =
@@ -1529,6 +1545,323 @@ module Analysis =
             printData
             |> Array.map (Array.map (Metro.quality plotType))
             |> Stats.sharedEntropy entropyBins
+
+/// <summary>
+/// The Inline Positions result as JSON, schema xfersuite.inline.result 1.0, which the app writes
+/// beside each exported image and the command line writes for scripts. Both build it here from
+/// the same run, so they write the same text. A minor schema version only adds fields, and
+/// readers ignore fields they don't know. A major version changes meaning.
+/// </summary>
+module Report =
+    [<Literal>]
+    let ResultSchema = "xfersuite.inline.result"
+
+    [<Literal>]
+    let ValidationSchema = "xfersuite.inline.validation"
+
+    [<Literal>]
+    let VerificationSchema = "xfersuite.inline.verification"
+
+    [<Literal>]
+    let ErrorSchema = "xfersuite.error"
+
+    [<Literal>]
+    let SchemaVersion = "1.0"
+
+    let private invariant = Globalization.CultureInfo.InvariantCulture
+
+    /// <summary>
+    /// Everything a result depends on. Thresholds and targets are float32, as in the app, so
+    /// the command line computes what the app computes. Thresholds are in µm. Each filter is a
+    /// field, comparison and value, as in the app's data filter table, with positions and
+    /// errors in mm.
+    /// </summary>
+    type Parameters =
+        { ThresholdX: float32
+          ThresholdY: float32
+          TargetSigma: float32
+          TargetYield: float32
+          Filters: string [] []
+          PrintThresholdX: float32
+          PrintThresholdY: float32
+          RemoveMedianError: bool
+          RemoveFittedTransform: bool }
+
+    /// The app's defaults
+    let defaults =
+        { ThresholdX = 10.0f
+          ThresholdY = 10.0f
+          TargetSigma = 1.5f
+          TargetYield = 98.0f
+          Filters = [||]
+          PrintThresholdX = 1.5f
+          PrintThresholdY = 1.5f
+          RemoveMedianError = true
+          RemoveFittedTransform = false }
+
+    /// The fields a filter can compare, as in the app's data filter table
+    let filterFields =
+        [| "Num"; "X"; "Y"; "RR"; "RC"; "R"; "C"; "SR"; "SC"; "XE"; "YE"; "AE"
+           "TScore"; "TContrast"; "SScore"; "SContrast" |]
+
+    /// The comparisons a filter can make
+    let filterComparisons = [| "<"; ">"; "<="; ">="; "=="; "!=" |]
+
+    /// <returns>Why a filter can't be applied, or None if it can</returns>
+    let filterProblem (filter: string []) =
+        if filter.Length <> 3 then
+            Some "A filter needs a field, a comparison and a value"
+        elif not (Array.contains filter.[0] filterFields) then
+            Some(sprintf "Unknown filter field %s. Use one of %s" filter.[0] (String.concat ", " filterFields))
+        elif not (Array.contains filter.[1] filterComparisons) then
+            Some(sprintf "Unknown comparison %s. Use one of %s" filter.[1] (String.concat " " filterComparisons))
+        else
+            // Read as Metro.applyFilter reads it
+            try
+                float filter.[2] |> ignore
+                None
+            with
+            | _ -> Some(sprintf "The filter value %s is not a number" filter.[2])
+
+    /// Everything a result is made from: the files' facts, the checks and both tabs' numbers
+    type Run =
+        { Files: Provenance.FileFacts []
+          Checks: Provenance.Checks
+          Result: Analysis.Result
+          PrintStats: Analysis.PrintStats
+          Parameters: Parameters }
+
+    /// Reads, filters and analyzes files as the app does
+    let run (paths: string []) (p: Parameters) =
+        let input = Provenance.readAll paths
+        let raw = Metro.filterData p.Filters input.Data.Positions
+        let result = Analysis.analyze (float p.ThresholdX) (float p.ThresholdY) raw
+        let prints = result.Prints |> Array.map (fun x -> x.Name)
+
+        { Files = input.Files
+          Checks = Provenance.check raw
+          Result = result
+          PrintStats =
+            Analysis.printStats
+                (float p.PrintThresholdX)
+                (float p.PrintThresholdY)
+                p.RemoveMedianError
+                p.RemoveFittedTransform
+                result.Data
+                prints
+          Parameters = p }
+
+    let private time (t: DateTimeOffset) =
+        Json.String(t.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", invariant))
+
+    let private single (x: float32) = Json.number (float x)
+
+    let private percent (n: int) (d: int) =
+        if d = 0 then Json.Null else Json.number (100.0 * float n / float d)
+
+    let private warningJson (code: string, message: string) =
+        Json.Object [ "code", Json.String code
+                      "message", Json.String message ]
+
+    let parametersJson (p: Parameters) =
+        Json.Object [ "thresholdXUm", single p.ThresholdX
+                      "thresholdYUm", single p.ThresholdY
+                      "targetSigmaUm", single p.TargetSigma
+                      "targetYieldPct", single p.TargetYield
+                      "filters",
+                      Json.Array [ for f in p.Filters ->
+                                       Json.Object [ "field", Json.String f.[0]
+                                                     "comparison", Json.String f.[1]
+                                                     "value", Json.String f.[2] ] ]
+                      "printThresholdXUm", single p.PrintThresholdX
+                      "printThresholdYUm", single p.PrintThresholdY
+                      "removeMedianError", Json.Bool p.RemoveMedianError
+                      "removeFittedTransform", Json.Bool p.RemoveFittedTransform ]
+
+    /// <summary>
+    /// Reads parameters as parametersJson writes them, from a parameters object or from a whole
+    /// result, so a result's parameters can be used again. A field that isn't there keeps the
+    /// value in start, and fields this version doesn't know are ignored.
+    /// </summary>
+    let parametersOf (start: Parameters) (v: Json.Value) : Result<Parameters, string> =
+        let p = Json.field "parameters" v |> Option.defaultValue v
+
+        match p with
+        | Json.Object _ ->
+            let problems = ResizeArray<string>()
+
+            let single (name: string) (fallback: float32) =
+                match Json.field name p with
+                | None -> fallback
+                | Some (Json.Number x) -> float32 x
+                | Some _ ->
+                    problems.Add(sprintf "%s must be a number" name)
+                    fallback
+
+            let flag (name: string) (fallback: bool) =
+                match Json.field name p with
+                | None -> fallback
+                | Some (Json.Bool b) -> b
+                | Some _ ->
+                    problems.Add(sprintf "%s must be true or false" name)
+                    fallback
+
+            let filters =
+                match Json.field "filters" p with
+                | None -> start.Filters
+                | Some (Json.Array items) ->
+                    [| for item in items do
+                           let text name = Json.field name item |> Option.bind Json.asString |> Option.defaultValue ""
+                           let filter = [| text "field"; text "comparison"; text "value" |]
+
+                           match filterProblem filter with
+                           | Some problem -> problems.Add problem
+                           | None -> filter |]
+                | Some _ ->
+                    problems.Add "filters must be a list"
+                    start.Filters
+
+            let parsed =
+                { ThresholdX = single "thresholdXUm" start.ThresholdX
+                  ThresholdY = single "thresholdYUm" start.ThresholdY
+                  TargetSigma = single "targetSigmaUm" start.TargetSigma
+                  TargetYield = single "targetYieldPct" start.TargetYield
+                  Filters = filters
+                  PrintThresholdX = single "printThresholdXUm" start.PrintThresholdX
+                  PrintThresholdY = single "printThresholdYUm" start.PrintThresholdY
+                  RemoveMedianError = flag "removeMedianError" start.RemoveMedianError
+                  RemoveFittedTransform = flag "removeFittedTransform" start.RemoveFittedTransform }
+
+            if problems.Count = 0 then Ok parsed else Error(String.concat ". " problems)
+        | _ -> Error "The parameters must be a JSON object"
+
+    let private inputJson (f: Provenance.FileFacts) =
+        Json.Object [ "name", Json.String f.Name
+                      "sha256", Json.String f.Sha256
+                      "lastModified", time f.LastModified
+                      "rows", Json.int f.Rows
+                      "skipped", Json.int f.Skipped
+                      "decimalCommaRows", Json.int f.CommaRows ]
+
+    /// RR, RC, R and C from a print's name, like (1, 2, 1, 1)
+    let private region (name: string) =
+        name.Trim('(', ')').Split(',')
+        |> Array.map (fun s -> Json.int (Int32.Parse(s.Trim(), invariant)))
+        |> List.ofArray
+
+    let private axis (summary: float []) (threeSigma: float) =
+        Json.Object [ "summaryUm",
+                      (if summary.Length = 0 then
+                           Json.Null
+                       else
+                           Json.Array(summary |> Array.map Json.number |> List.ofArray))
+                      "threeSigmaUm", Json.number threeSigma ]
+
+    /// The warnings of a run: those of Provenance.warnings, then the tool's disagreement
+    let warnings (r: Run) =
+        let disagree =
+            Provenance.disagreements (float r.Parameters.ThresholdX) (float r.Parameters.ThresholdY) r.Checks
+
+        [| yield! Provenance.warnings r.Files r.Checks
+           match Provenance.disagreementWarning disagree with
+           | null -> ()
+           | message -> Provenance.ToolVerdictDiffers, message |]
+
+    /// <summary>
+    /// The result of a run. Errors are in µm, yields in percent of the rows read, rotation in
+    /// µrad, scale in ppm and angles in degrees. Every number is rounded to 6 decimals, and a
+    /// number that can't be computed is null. summaryUm is the minimum, lower quartile, median,
+    /// upper quartile and maximum of the passing errors. The placement numbers are the Quality
+    /// tab's, at the print parameters.
+    /// </summary>
+    let result (r: Run) (appVersion: string) (generatedAt: DateTimeOffset) =
+        let res = r.Result
+        let toolFailedPassed, toolPassedFailed =
+            Provenance.disagreements (float r.Parameters.ThresholdX) (float r.Parameters.ThresholdY) r.Checks
+
+        Json.Object [ "schema", Json.String ResultSchema
+                      "schemaVersion", Json.String SchemaVersion
+                      "analysisDefinition", Json.int Provenance.AnalysisDefinition
+                      "generatedAt", time generatedAt
+                      "app", Json.Object [ "name", Json.String "XferSuite"; "version", Json.String appVersion ]
+                      "inputs", Json.Array(r.Files |> Array.map inputJson |> List.ofArray)
+                      "parameters", parametersJson r.Parameters
+                      "totals",
+                      Json.Object [ "rows", Json.int res.Raw.Length
+                                    "pass", Json.int res.Pass.Length
+                                    "fail", Json.int res.Fail.Length
+                                    "missing", Json.int res.Missing.Length
+                                    "functionalYieldPct", percent res.Pass.Length res.Raw.Length
+                                    "printYieldPct", percent (res.Pass.Length + res.Fail.Length) res.Raw.Length
+                                    "x", Json.Object [ "medianUm", Json.number res.XMedian; "threeSigmaUm", Json.number res.X3Sigma ]
+                                    "y", Json.Object [ "medianUm", Json.number res.YMedian; "threeSigmaUm", Json.number res.Y3Sigma ] ]
+                      "toolVerdict",
+                      Json.Object [ "pass", Json.int r.Checks.ToolPass
+                                    "fail", Json.int r.Checks.ToolFail
+                                    "failedButPassed", Json.int toolFailedPassed
+                                    "passedButFailed", Json.int toolPassedFailed ]
+                      "checks",
+                      Json.Object [ "duplicateRows", Json.int r.Checks.DuplicateRows
+                                    "duplicateSites", Json.int r.Checks.DuplicateSites
+                                    "usualPrintRows", Json.int r.Checks.UsualPrintRows
+                                    "unknownTokenRows", Json.int r.Checks.UnknownTokenRows ]
+                      "prints",
+                      Json.Array [ for i, p in Array.indexed res.Prints ->
+                                       let s = r.PrintStats.Summaries.[i]
+
+                                       Json.Object [ "index", Json.int p.Number
+                                                     "region", Json.Array(region p.Name)
+                                                     "rows", Json.int p.Rows
+                                                     "pass", Json.int p.PassCount
+                                                     "functionalYieldPct", percent p.PassCount p.Rows
+                                                     "x", axis p.XSummary p.X3Sigma
+                                                     "y", axis p.YSummary p.Y3Sigma
+                                                     "placement",
+                                                     Json.Object [ "rotationUrad", Json.number s.Rotation
+                                                                   "scalePpm", Json.number s.Scale
+                                                                   "majorAxisDeg", Json.number s.MajorAxisAngle
+                                                                   "residualX3SigmaUm", Json.number s.ResidualX3Sigma
+                                                                   "residualY3SigmaUm", Json.number s.ResidualY3Sigma
+                                                                   "residualRotationUrad",
+                                                                   (match r.PrintStats.ResidualRotation with
+                                                                    | null -> Json.Null
+                                                                    | rotations -> Json.number rotations.[i]) ] ] ]
+                      "warnings", Json.Array(warnings r |> Array.map warningJson |> List.ofArray) ]
+
+    /// The result of a run as JSON text, with a line end after it
+    let resultText (r: Run) (appVersion: string) (generatedAt: DateTimeOffset) =
+        Json.write (result r appVersion generatedAt) + "\n"
+
+    /// <summary>
+    /// The checks of files, without analysis: the facts of each, the checks, the tool's verdict
+    /// and the warnings that don't depend on parameters
+    /// </summary>
+    let validation (files: Provenance.FileFacts []) (checks: Provenance.Checks) =
+        Json.Object [ "schema", Json.String ValidationSchema
+                      "schemaVersion", Json.String SchemaVersion
+                      "inputs", Json.Array(files |> Array.map inputJson |> List.ofArray)
+                      "checks",
+                      Json.Object [ "rows", Json.int checks.Rows
+                                    "duplicateRows", Json.int checks.DuplicateRows
+                                    "duplicateSites", Json.int checks.DuplicateSites
+                                    "usualPrintRows", Json.int checks.UsualPrintRows
+                                    "oddPrints",
+                                    Json.Array [ for name, rows in checks.OddPrints ->
+                                                     Json.Object [ "region", Json.Array(region name); "rows", Json.int rows ] ]
+                                    "unknownTokenRows", Json.int checks.UnknownTokenRows ]
+                      "toolVerdict", Json.Object [ "pass", Json.int checks.ToolPass; "fail", Json.int checks.ToolFail ]
+                      "warnings", Json.Array(Provenance.warnings files checks |> Array.map warningJson |> List.ofArray) ]
+
+    /// <summary>
+    /// An error in the shape every command line error has. The code is a stable string, and
+    /// file is left out when there is none.
+    /// </summary>
+    let error (code: string) (message: string) (file: string) =
+        Json.Object [ "schema", Json.String ErrorSchema
+                      "schemaVersion", Json.String SchemaVersion
+                      "code", Json.String code
+                      "message", Json.String message
+                      if not (isNull file) then "file", Json.String file ]
 
 /// Simulates a print cycle: where the stage goes to pick, print and clean for each
 /// transfer of a transfer map, from an XferPrint recipe (.xrec) and tool config

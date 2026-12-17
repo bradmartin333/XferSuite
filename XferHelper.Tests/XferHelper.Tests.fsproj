@@ -18,6 +18,7 @@
     <Compile Include="ProvenanceTests.fs" />
     <Compile Include="AnalysisTests.fs" />
     <Compile Include="JsonTests.fs" />
+    <Compile Include="ReportTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
