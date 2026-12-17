@@ -701,7 +701,8 @@ namespace XferSuite.Apps.InlinePositions
                 saveFileDialog.FileName = Text.Replace(".txt", "Summary");
                 if (saveFileDialog.ShowDialog() == DialogResult.OK)
                 {
-                    using (Bitmap output = ComposeSummary())
+                    using (Bitmap plots = ComposeSummary())
+                    using (Bitmap output = WithFooter(plots, SummaryFooter()))
                         output.Save(saveFileDialog.FileName);
                 }
             }

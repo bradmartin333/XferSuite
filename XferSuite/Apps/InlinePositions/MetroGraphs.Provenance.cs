@@ -1,10 +1,16 @@
-﻿using XferHelper;
+﻿using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Text;
+using System.Globalization;
+using System.Linq;
+using XferHelper;
 
 namespace XferSuite.Apps.InlinePositions
 {
     /// <summary>
-    /// Where the window's numbers came from: the facts of each file read and the checks of the
-    /// positions
+    /// Where the window's numbers came from: the facts of each file read, the checks of the
+    /// positions, and the footer every export carries so a result can be traced to its inputs
     /// </summary>
     public partial class MetroGraphs
     {
@@ -31,6 +37,75 @@ namespace XferSuite.Apps.InlinePositions
             _Raw = raw;
             _Checks = Provenance.check(raw);
             return input.Data;
+        }
+
+        private static string AppVersion => string.Format(CultureInfo.InvariantCulture, "{0}.{1}", MainMenu.MajorVersion, MainMenu.MinorVerson);
+
+        private static string Number(float value) => value.ToString(CultureInfo.InvariantCulture);
+
+        private static string OnOff(bool value) => value ? "on" : "off";
+
+        private string[] Footer(IEnumerable<string> parameters, Tuple<int, int> disagreements) =>
+            Provenance.footer(_Files, _Checks, parameters.ToArray(), _Filters, disagreements.Item1, disagreements.Item2, AppVersion, DateTimeOffset.Now);
+
+        /// <summary>The footer for Save Summary, whose numbers depend on the thresholds and targets</summary>
+        private string[] SummaryFooter() => Footer(
+            new[]
+            {
+                "Threshold X " + Number(ThresholdX) + " µm",
+                "Threshold Y " + Number(ThresholdY) + " µm",
+                "Target 3σ " + Number(TargetSigma) + " µm",
+                "Target yield " + Number(TargetYield) + " %",
+            },
+            Provenance.disagreements(ThresholdX, ThresholdY, _Checks));
+
+        /// <summary>
+        /// The footer for the Quality tab's exports, whose numbers depend on the print settings.
+        /// The tool's verdict isn't compared, as the print thresholds are around the median error.
+        /// </summary>
+        /// <param name="plot">Whether it is for the plot, which shows only the selected prints</param>
+        private string[] PrintFooter(bool plot)
+        {
+            List<string> parameters = new List<string>();
+            if (plot) parameters.Add("Plot " + Label(PlotType));
+            parameters.Add("Print threshold X " + Number(PrintThresholdX) + " µm");
+            parameters.Add("Print threshold Y " + Number(PrintThresholdY) + " µm");
+            parameters.Add("Remove median error " + OnOff(RemoveMedianError));
+            parameters.Add("Remove fitted transform " + OnOff(RemoveFittedTransform));
+            if (plot && PlotType == Vectors) parameters.Add("Vector magnitude " + Number(VectorMagnitude) + "×");
+            if (plot && PlotType == Angle) parameters.Add("Angle magnitude " + Number(AngleMagnitude) + "×");
+            if (ColorByEntropy) parameters.Add("Color by entropy on");
+            if (plot)
+                parameters.Add(PrintList.SelectedIndices.Count == 0
+                    ? "Prints: all"
+                    : "Prints " + string.Join(" ", ShownPrints().Select(i => (i + 1).ToString(CultureInfo.InvariantCulture))));
+            return Footer(parameters, Tuple.Create(0, 0));
+        }
+
+        /// <summary>A copy of the image with the lines written under it, wrapped to its width</summary>
+        private static Bitmap WithFooter(Bitmap image, string[] lines)
+        {
+            const int margin = 8;
+            string text = string.Join(Environment.NewLine, lines);
+            int textWidth = Math.Max(1, image.Width - (2 * margin));
+
+            using (Font font = new Font("Segoe UI", 9F))
+            {
+                int textHeight;
+                using (Graphics measure = Graphics.FromImage(image))
+                    textHeight = (int)Math.Ceiling(measure.MeasureString(text, font, textWidth).Height);
+
+                Bitmap output = new Bitmap(image.Width, image.Height + textHeight + (2 * margin));
+                using (Graphics g = Graphics.FromImage(output))
+                {
+                    g.FillRectangle(Brushes.White, new Rectangle(Point.Empty, output.Size));
+                    g.DrawImage(image, new Rectangle(Point.Empty, image.Size));
+                    g.DrawLine(Pens.LightGray, margin, image.Height, image.Width - margin, image.Height);
+                    g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                    g.DrawString(text, font, Brushes.Black, new RectangleF(margin, image.Height + margin, textWidth, textHeight + margin));
+                }
+                return output;
+            }
         }
     }
 }

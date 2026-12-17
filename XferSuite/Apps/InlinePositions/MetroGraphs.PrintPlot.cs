@@ -548,7 +548,8 @@ namespace XferSuite.Apps.InlinePositions
                     };
                     if (_Entropy != null) row.Add(StatsTable.Format(_Entropy[i], "F3"));
                     return row.ToArray();
-                }));
+                }),
+                PrintFooter(false));
         }
 
         private void BtnSavePlot_Click(object sender, EventArgs e)
@@ -575,7 +576,8 @@ namespace XferSuite.Apps.InlinePositions
                             g.FillRectangle(Brushes.White, new Rectangle(Point.Empty, bmp.Size));
                             DrawPlot(g, printPlot, new Rectangle(Point.Empty, bmp.Size));
                         }
-                        bmp.Save(saveFileDialog.FileName);
+                        using (Bitmap output = WithFooter(bmp, PrintFooter(true)))
+                            output.Save(saveFileDialog.FileName);
                     }
                 }
             }

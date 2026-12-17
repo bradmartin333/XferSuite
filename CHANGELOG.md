@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Several Inlinepositions files can be selected at once, and open merged in one Inline Positions window. Data filters apply to every merged file.
+- Inline Positions exports say where their numbers came from. Save Summary and Save Plot images end with a footer, and Copy Stats ends with the same lines: each file's name, SHA-256 and last-modified time, the rows read and skipped, the parameters and data filters used, the tool's own pass and fail counts, any warnings, and the XferSuite version, analysis definition and export time. Save Summary also warns where the tool's own verdict differs from XferSuite's at the thresholds used. No number changes.
 
 ### Changed
 
