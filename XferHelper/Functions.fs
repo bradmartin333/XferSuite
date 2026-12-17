@@ -521,12 +521,19 @@ module Metro =
         |> Statistics.StandardDeviation
         |> fun x -> x * 3.0
 
+    /// <summary>
+    /// Whether errors (mm) are within the thresholds (µm) around the offset (mm). An error of
+    /// exactly the threshold is within it, and a NaN error isn't. Every pass test uses this.
+    /// </summary>
+    let errorWithin (thresholdX: float) (thresholdY: float) (offsetX: float) (offsetY: float) (xe: float) (ye: float) =
+        Math.Abs(xe - offsetX) <= thresholdX / 1e3
+        && Math.Abs(ye - offsetY) <= thresholdY / 1e3
+
     /// <summary>Update PASS or FAIL state of position array based on new threshold.
     /// A position with a missing (NaN) error fails.</summary>
     let rescore (data: Position []) (thresholdX: float) (thresholdY: float) (offsetX : float) (offsetY : float) =
         for x in data do
-            if (Math.Abs(x.XE - offsetX) <= thresholdX / 1e3
-                && Math.Abs(x.YE - offsetY) <= thresholdY / 1e3) then
+            if errorWithin thresholdX thresholdY offsetX offsetY x.XE x.YE then
                 x.Aln <- "PASS"
             else
                 x.Aln <- "FAIL"
@@ -537,9 +544,7 @@ module Metro =
     /// </returns>
     let within (thresholdX: float) (thresholdY: float) (offsetX: float) (offsetY: float) (data: Position []) =
         data
-        |> Array.filter (fun x ->
-            Math.Abs(x.XE - offsetX) <= thresholdX / 1e3
-            && Math.Abs(x.YE - offsetY) <= thresholdY / 1e3)
+        |> Array.filter (fun x -> errorWithin thresholdX thresholdY offsetX offsetY x.XE x.YE)
 
     let normErrorRange (data: Position []) (offsetX : float) (offsetY : float) =
         data
@@ -747,8 +752,7 @@ module Provenance =
     let disagreements (thresholdX: float) (thresholdY: float) (checks: Checks) =
         // The same test as Metro.rescore with no offset, so NaN errors fail
         let within (r: ToolRow) =
-            Math.Abs(r.XE - 0.0) <= thresholdX / 1e3
-            && Math.Abs(r.YE - 0.0) <= thresholdY / 1e3
+            Metro.errorWithin thresholdX thresholdY 0.0 0.0 r.XE r.YE
 
         checks.ToolRows
         |> Array.filter (fun r -> not r.Passed && within r)
@@ -1017,6 +1021,219 @@ module Placement =
             ResidualX3Sigma = passing |> Array.map (fun p -> p.XE * 1e3) |> threeSigma
             ResidualY3Sigma = passing |> Array.map (fun p -> p.YE * 1e3) |> threeSigma },
         passing
+
+/// <summary>
+/// Every number the Inline Positions window reports, computed in one place so the window only
+/// draws them. This is analysis definition 1, what v4.12 computed, pinned by the baseline tests.
+/// A change to any number here takes a new Provenance.AnalysisDefinition.
+/// </summary>
+module Analysis =
+    /// The print plot type that draws each position's error as a vector
+    [<Literal>]
+    let VectorsPlot = "Vectors"
+
+    /// The print plot type that draws each position's angle error
+    [<Literal>]
+    let AnglePlot = "Angle"
+
+    /// Bins for the entropy of one value, such as angle error or a score
+    let private entropyBins = 16
+
+    /// Bins along each of X and Y error for the entropy of the vectors
+    let private vectorEntropyBins = 8
+
+    /// <summary>
+    /// One print's numbers on the Data tab. Errors are in µm. XSummary and YSummary are the
+    /// five-number summaries of the passing positions' errors (minimum, lower quartile, median,
+    /// upper quartile, maximum), empty when none passed, and the 3σ values are NaN then.
+    /// </summary>
+    type Print =
+        { /// From 1, in the order the prints first appear
+          Number: int
+          /// RR, RC, R and C, as in Metro.prints
+          Name: string
+          Rows: int
+          PassCount: int
+          /// The functional yield in percent, computed in float32 as v4.12 did
+          YieldPct: float
+          XSummary: float []
+          YSummary: float []
+          X3Sigma: float
+          Y3Sigma: float }
+
+    /// <summary>
+    /// The Data tab's numbers. Raw splits into Missing and Data, and Data into Pass and Fail.
+    /// The yields are fractions of Raw, in float32 as v4.12 computed and formatted them, and NaN
+    /// with no rows. XError and YError are the passing positions' errors in µm, and the medians
+    /// and 3σ are of them.
+    /// </summary>
+    type Result =
+        { Raw: Metro.Position []
+          Missing: Metro.Position []
+          Data: Metro.Position []
+          Pass: Metro.Position []
+          Fail: Metro.Position []
+          FunctionalYield: float32
+          PrintYield: float32
+          XError: float []
+          YError: float []
+          XMedian: float
+          X3Sigma: float
+          YMedian: float
+          Y3Sigma: float
+          Prints: Print [] }
+
+    /// <summary>
+    /// Classifies and summarizes positions at the thresholds (µm), without changing them.
+    /// Definition 1: a row is missing when its Yield_Measure is FAIL and its Alignment_Measure is
+    /// NA. A placed row fails when its Yield_Measure is PASS and its error is outside a threshold.
+    /// Every other placed row passes, whatever the tool's Alignment_Measure says.
+    /// </summary>
+    let analyze (thresholdX: float) (thresholdY: float) (raw: Metro.Position []) =
+        let missing, data = Metro.missingData raw
+
+        let fail, pass =
+            data
+            |> Array.partition (fun p ->
+                p.Yld = "PASS"
+                && not (Metro.errorWithin thresholdX thresholdY 0.0 0.0 p.XE p.YE))
+
+        let rawByPrint = Metro.groupByPrint raw
+        let passByPrint = Metro.groupByPrint pass
+        let xError = Metro.xError pass
+        let yError = Metro.yError pass
+
+        let summary (values: float []) =
+            if values.Length = 0 then [||] else Stats.summary values
+
+        let sigma (values: float []) =
+            if values.Length = 0 then nan else Stats.threeSig values
+
+        { Raw = raw
+          Missing = missing
+          Data = data
+          Pass = pass
+          Fail = fail
+          FunctionalYield = float32 pass.Length / float32 raw.Length
+          PrintYield = float32 (pass.Length + fail.Length) / float32 raw.Length
+          XError = xError
+          YError = yError
+          XMedian = Stats.median xError
+          X3Sigma = Stats.threeSig xError
+          YMedian = Stats.median yError
+          Y3Sigma = Stats.threeSig yError
+          Prints =
+            Metro.prints raw
+            |> Array.distinct
+            |> Array.mapi (fun i name ->
+                let printPass = Metro.printFrom passByPrint name
+                let rows = (Metro.printFrom rawByPrint name).Length
+                let printX = Metro.xError printPass
+                let printY = Metro.yError printPass
+
+                { Number = i + 1
+                  Name = name
+                  Rows = rows
+                  PassCount = printPass.Length
+                  YieldPct = float (float32 printPass.Length / float32 rows * 100.0f)
+                  XSummary = summary printX
+                  YSummary = summary printY
+                  X3Sigma = sigma printX
+                  Y3Sigma = sigma printY }) }
+
+    /// <summary>
+    /// The Quality tab's per-print numbers. XErrorMedian and YErrorMedian (mm) are removed from
+    /// the vectors and center the print thresholds, and are 0 when not removed or when each
+    /// print's fit is. Passing is the positions within the print thresholds, with each print's
+    /// fit removed when it is. Summaries are each print's stats, for the print list and Copy
+    /// Stats, and ResidualRotation is the rotation each print has left after its fit is removed,
+    /// or null when it isn't.
+    /// </summary>
+    type PrintStats =
+        { XErrorMedian: float
+          YErrorMedian: float
+          Passing: Metro.Position []
+          Summaries: Placement.Summary []
+          ResidualRotation: float [] }
+
+    /// <summary>
+    /// Each print's stats at the print thresholds (µm), for the placed positions (data) and the
+    /// prints in their order. With the fitted transform removed, each print's fit is removed
+    /// around its own median error, and the median error setting has no effect.
+    /// </summary>
+    let printStats
+        (thresholdX: float)
+        (thresholdY: float)
+        (removeMedianError: bool)
+        (removeFittedTransform: bool)
+        (data: Metro.Position [])
+        (prints: string [])
+        =
+        if removeFittedTransform then
+            let byPrint = Metro.groupByPrint data
+
+            let removed =
+                prints
+                |> Array.map (fun p -> Placement.removePrintFit thresholdX thresholdY (Metro.printFrom byPrint p))
+
+            { XErrorMedian = 0.0
+              YErrorMedian = 0.0
+              Passing = removed |> Array.collect snd
+              Summaries = removed |> Array.map fst
+              ResidualRotation = removed |> Array.map (fun (_, passing) -> (Placement.summarize passing).Rotation) }
+        else
+            let xMedian, yMedian =
+                if removeMedianError && data.Length > 0 then
+                    Metro.xErrorMedian data, Metro.yErrorMedian data
+                else
+                    0.0, 0.0
+
+            // Fitted to the passing positions, so failed positions don't skew the stats
+            let passing = Metro.within thresholdX thresholdY xMedian yMedian data
+            let byPrint = Metro.groupByPrint passing
+
+            { XErrorMedian = xMedian
+              YErrorMedian = yMedian
+              Passing = passing
+              Summaries = prints |> Array.map (fun p -> Placement.summarize (Metro.printFrom byPrint p))
+              ResidualRotation = null }
+
+    /// <returns>
+    /// The positions each print shows in a print plot, in the order of prints: the passing
+    /// positions for vectors and angle error, and every placed position with a value for a
+    /// quality column, since the files give missing positions 999 in every column
+    /// </returns>
+    let plotData (plotType: string) (stats: PrintStats) (data: Metro.Position []) (prints: string []) =
+        let source =
+            match plotType with
+            | VectorsPlot
+            | AnglePlot -> stats.Passing
+            | _ -> fst (Metro.withQuality plotType data)
+
+        let byPrint = Metro.groupByPrint source
+        prints |> Array.map (Metro.printFrom byPrint)
+
+    /// <summary>
+    /// How spread out each print's values are for the plot type, from 0 (all alike) to 1 (spread
+    /// evenly). Every print shares the same bins, so prints can be compared. Vectors use the X
+    /// and Y errors together, less the median error that was removed.
+    /// </summary>
+    let entropy (plotType: string) (stats: PrintStats) (printData: Metro.Position [] []) =
+        match plotType with
+        | VectorsPlot ->
+            printData
+            |> Array.map (fun d ->
+                d |> Array.map (fun p -> p.XE - stats.XErrorMedian),
+                d |> Array.map (fun p -> p.YE - stats.YErrorMedian))
+            |> Stats.sharedEntropy2D vectorEntropyBins
+        | AnglePlot ->
+            printData
+            |> Array.map (Array.map (fun p -> p.AE))
+            |> Stats.sharedEntropy entropyBins
+        | _ ->
+            printData
+            |> Array.map (Array.map (Metro.quality plotType))
+            |> Stats.sharedEntropy entropyBins
 
 /// Simulates a print cycle: where the stage goes to pick, print and clean for each
 /// transfer of a transfer map, from an XferPrint recipe (.xrec) and tool config

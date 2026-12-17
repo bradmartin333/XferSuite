@@ -307,117 +307,62 @@ type WindowNumbers =
       Prints: PrintNumbers [] }
 
 /// <summary>
-/// What MetroGraphs computes, by the same XferHelper calls in the same order: the constructor
-/// and Apply Data Filters, then InitializeData, MakePlots, MakeScatterPlot,
-/// MakeErrorScatterPlot, MakeHistograms, MakeSigmaScatter and MakeYieldPlot. Thresholds are
-/// float32, as in the form, so 0.7 µm is not quite 0.7.
+/// What the Inline Positions window shows on its Data tab, from Analysis.analyze, as the window
+/// gets it: the files read and filtered, and thresholds that are float32 in the form, so 0.7 µm
+/// is not quite 0.7. Until Phase 1 this was a copy of the window's own calls, which gave the
+/// expected values in BaselineTests.
 /// </summary>
 let windowNumbers (thresholdX: float32) (thresholdY: float32) (filters: string [] []) (paths: string []) =
     let result = Metro.readAll paths
     let raw = Metro.filterData filters result.Positions
-    let missing, data = Metro.missingData raw
-    let prints = Metro.prints raw |> Array.distinct
-    let rawByPrint = Metro.groupByPrint raw
-    Metro.rescore data (float thresholdX) (float thresholdY) 0.0 0.0
-    let fail, pass = Metro.failData data
-    let passByPrint = Metro.groupByPrint pass
+    let r = Analysis.analyze (float thresholdX) (float thresholdY) raw
 
-    let yieldTitle =
-        if raw.Length = 0 then
+    { Raw = r.Raw.Length
+      Skipped = result.Skipped
+      Pass = r.Pass.Length
+      Fail = r.Fail.Length
+      Missing = r.Missing.Length
+      ScatterTitle = sprintf "%d Pass   %d Fail   %d Missing" r.Pass.Length r.Fail.Length r.Missing.Length
+      YieldTitle =
+        if r.Raw.Length = 0 then
             "No data"
         else
-            let fYld = float32 pass.Length / float32 raw.Length
-            let pYld = float32 (pass.Length + fail.Length) / float32 raw.Length
-            String.Format(inv, "Func. Yield: {0}   Print Yield: {1}", fYld.ToString("p", inv), pYld.ToString("p", inv))
-
-    let sigma (values: float []) =
-        if values.Length = 0 then nan else Stats.threeSig values
-
-    { Raw = raw.Length
-      Skipped = result.Skipped
-      Pass = pass.Length
-      Fail = fail.Length
-      Missing = missing.Length
-      ScatterTitle = sprintf "%d Pass   %d Fail   %d Missing" pass.Length fail.Length missing.Length
-      YieldTitle = yieldTitle
-      XMedian = Stats.median (Metro.xError pass)
-      X3Sigma = Stats.threeSig (Metro.xError pass)
-      YMedian = Stats.median (Metro.yError pass)
-      Y3Sigma = Stats.threeSig (Metro.yError pass)
+            String.Format(
+                inv,
+                "Func. Yield: {0}   Print Yield: {1}",
+                r.FunctionalYield.ToString("p", inv),
+                r.PrintYield.ToString("p", inv)
+            )
+      XMedian = r.XMedian
+      X3Sigma = r.X3Sigma
+      YMedian = r.YMedian
+      Y3Sigma = r.Y3Sigma
       Prints =
-        prints
-        |> Array.map (fun print ->
-            let printPass = Metro.printFrom passByPrint print
-            let printRaw = Metro.printFrom rawByPrint print
+        r.Prints
+        |> Array.map (fun p ->
+            { Print = p.Name
+              Rows = p.Rows
+              Pass = p.PassCount
+              YieldPct = p.YieldPct
+              X3Sigma = p.X3Sigma
+              Y3Sigma = p.Y3Sigma }) }
 
-            { Print = print
-              Rows = printRaw.Length
-              Pass = printPass.Length
-              YieldPct = float (float32 printPass.Length / float32 printRaw.Length * 100.0f)
-              X3Sigma = sigma (Metro.xError printPass)
-              Y3Sigma = sigma (Metro.yError printPass) }) }
-
-/// <summary>
-/// The per-print stats that Copy Stats copies, by MakePrintPlot's calls, after the Data tab's
-/// MakePlots has rescored the positions at the default thresholds
-/// </summary>
-let copyStats (printThresholdX: float32) (printThresholdY: float32) (removeMedianError: bool) (removeFittedTransform: bool) (paths: string []) =
+let private placed (paths: string []) =
     let raw = (Metro.readAll paths).Positions
-    let _, data = Metro.missingData raw
-    let prints = Metro.prints raw |> Array.distinct
-    Metro.rescore data 10.0 10.0 0.0 0.0
-    let tx, ty = float printThresholdX, float printThresholdY
+    snd (Metro.missingData raw), Metro.prints raw |> Array.distinct
 
-    if removeFittedTransform then
-        let byPrint = Metro.groupByPrint data
+/// The per-print stats that Copy Stats copies, from Analysis.printStats as the window calls it
+let copyStats (printThresholdX: float32) (printThresholdY: float32) (removeMedianError: bool) (removeFittedTransform: bool) (paths: string []) =
+    let data, prints = placed paths
 
-        prints
-        |> Array.map (fun p -> Placement.removePrintFit tx ty (Metro.printFrom byPrint p) |> fst)
-    else
-        let xMedian, yMedian =
-            if removeMedianError && data.Length > 0 then
-                Metro.xErrorMedian data, Metro.yErrorMedian data
-            else
-                0.0, 0.0
-
-        let passingByPrint =
-            Metro.within tx ty xMedian yMedian data
-            |> Metro.groupByPrint
-
-        prints
-        |> Array.map (fun p -> Placement.summarize (Metro.printFrom passingByPrint p))
+    (Analysis.printStats (float printThresholdX) (float printThresholdY) removeMedianError removeFittedTransform data prints)
+        .Summaries
 
 /// <summary>
 /// Each print's entropy for a plot type, which Copy Stats copies when Print Color By Entropy is
-/// on, by MakePrintPlot's and PrintEntropy's calls at the default print thresholds
+/// on, from Analysis as the window calls it at the default print settings
 /// </summary>
 let entropy (plotType: string) (removeFittedTransform: bool) (paths: string []) =
-    let raw = (Metro.readAll paths).Positions
-    let _, data = Metro.missingData raw
-    let prints = Metro.prints raw |> Array.distinct
-
-    let passing, xMedian, yMedian =
-        if removeFittedTransform then
-            let byPrint = Metro.groupByPrint data
-
-            prints
-            |> Array.collect (fun p -> Placement.removePrintFit 1.5 1.5 (Metro.printFrom byPrint p) |> snd),
-            0.0,
-            0.0
-        else
-            let xMedian, yMedian = Metro.xErrorMedian data, Metro.yErrorMedian data
-            Metro.within 1.5 1.5 xMedian yMedian data, xMedian, yMedian
-
-    let isQuality = plotType <> "Vectors" && plotType <> "Angle"
-    let source = if isQuality then fst (Metro.withQuality plotType data) else passing
-    let byPrint = Metro.groupByPrint source
-    let printData = prints |> Array.map (Metro.printFrom byPrint)
-
-    match plotType with
-    | "Vectors" ->
-        Stats.sharedEntropy2D
-            8
-            (printData
-             |> Array.map (fun d -> d |> Array.map (fun p -> p.XE - xMedian), d |> Array.map (fun p -> p.YE - yMedian)))
-    | "Angle" -> Stats.sharedEntropy 16 (printData |> Array.map (Array.map (fun p -> p.AE)))
-    | _ -> Stats.sharedEntropy 16 (printData |> Array.map (Array.map (Metro.quality plotType)))
+    let data, prints = placed paths
+    let stats = Analysis.printStats 1.5 1.5 true removeFittedTransform data prints
+    Analysis.entropy plotType stats (Analysis.plotData plotType stats data prints)
