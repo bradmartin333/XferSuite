@@ -16,7 +16,7 @@ MSBuild is not on PATH on this machine. Use the VS 18 Community copy:
 
 - NuGet packages are already restored in `packages/`. CI runs `nuget restore` and then builds `Release|x64`, which is the configuration the installer ships.
 - If the user is running XferSuite from `bin\Debug`, the build can't overwrite the DLLs. Add `-p:OutDir=<scratch dir>\` instead of stopping their process. `XferHelper` builds for both `net472` and `netstandard2.0`, and with one `OutDir` the two builds land in the same folder, so check that the copy of `XferHelper.dll` next to `XferSuite.exe` is the `net472` one.
-- Tests (xUnit, F#, covering `XferHelper` and the `xfersuite` command line): `dotnet test XferHelper.Tests/XferHelper.Tests.fsproj -c Release`. They run twice, on `net472` and on `net10.0`, which uses the `netstandard2.0` build. CI also runs the `net10.0` tests on Linux and macOS.
+- Tests (xUnit, F#, covering `XferHelper` and the `xfersuite` command line): `dotnet test XferHelper.Tests/XferHelper.Tests.fsproj -c Release`. They run twice, on `net472` and on `net10.0`, which uses the `netstandard2.0` build. CI also runs the `net10.0` tests on Linux.
 - `XferHelper.Tests/BaselineTests.fs` pins every number Inline Positions reports (analysis definition 1). Never change an expected value there to make a test pass: a failure means a reported number moved.
 - Single test or class: add `--filter "FullyQualifiedName~<class or test name>"`.
 - Version consistency check: `powershell -File scripts/Test-Version.ps1`
@@ -36,7 +36,7 @@ Ways to check UI code without clicking through it:
 ## Versioning and release
 
 - The version is written in several files (`MainMenu.cs` `MajorVersion`/`MinorVerson` (sic), `AssemblyInfo.cs` file and informational versions, `Setup/XferSuiteSetup.iss`, the `<Version>` in `XferSuite.Cli.fsproj`), all listed in `scripts/VersionSources.ps1`. Never edit them by hand: run `scripts/Set-Version.ps1 <major.minor>`, which also turns `## [Unreleased]` in `CHANGELOG.md` into the version's section. `AssemblyVersion` stays `1.0.0.0` on purpose.
-- CI (`.github/workflows/dotnet.yml`) builds and tests pushes and PRs to `master` and `develop`. For `master` it also requires the version to be newer than the latest release and to have a CHANGELOG section. A push to `master` builds the Inno Setup installer and publishes a GitHub release, with the CHANGELOG section as the release notes. A `cli` job publishes `xfersuite` self-contained on Windows, Linux and macOS, checks that each verifies a result made on Windows from `samples/inlinepositions-synthetic.txt`, and attaches the packages to the release.
+- CI (`.github/workflows/dotnet.yml`) builds and tests pushes and PRs to `master` and `develop`. For `master` it also requires the version to be newer than the latest release and to have a CHANGELOG section. A push to `master` builds the Inno Setup installer and publishes a GitHub release, with the CHANGELOG section as the release notes. A `cli` job publishes `xfersuite` self-contained on Windows and Linux, checks that each verifies a result made on Windows from `samples/inlinepositions-synthetic.txt`, and attaches the packages to the release. There's no macOS job, because macOS runners rarely take one: the README tells Mac users how to build it with the .NET SDK from Homebrew.
 - The installer can also put the `net472` `xfersuite` in `{app}\cli` (an unchecked wizard task, with a subtask that adds it to the user's PATH). It needs its own folder because `xfersuite.exe` and `XferSuite.exe` are the same name on Windows.
 ## Conventions
 

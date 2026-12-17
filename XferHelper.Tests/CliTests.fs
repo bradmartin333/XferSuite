@@ -408,6 +408,6 @@ let ``the schema checker finds problems`` () =
 
 [<Fact>]
 let ``the sample file is the baseline's main file`` () =
-    // CI analyzes it on Windows and verifies the result on Linux and macOS
+    // CI analyzes it on Windows and verifies the result on Windows and Linux
     let sample = Path.Combine(repo, "samples", "inlinepositions-synthetic.txt")
     Assert.Equal<string list>(mainFile (), File.ReadAllLines sample |> List.ofArray)

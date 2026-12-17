@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <!-- net472 is what the installer puts beside the app, so it needs no .NET install.
-         net10.0 is published self-contained for Windows, Linux and macOS. -->
+         net10.0 is published self-contained for Windows and Linux, and built by Mac users. -->
     <TargetFrameworks>net472;net10.0</TargetFrameworks>
     <AssemblyName>xfersuite</AssemblyName>
     <RootNamespace>XferSuite.Cli</RootNamespace>

@@ -69,7 +69,8 @@ jobs:
           if-no-files-found: error
 
   # The command line on each system: the tests on current .NET, a self-contained build, and a
-  # check that it verifies the result the build job made with the installer's command line
+  # check that it verifies the result the build job made with the installer's command line.
+  # macOS runners rarely take a job, so Mac users build it themselves, as the README shows.
   cli:
     needs: build
     strategy:
@@ -80,8 +81,6 @@ jobs:
             rid: win-x64
           - os: ubuntu-latest
             rid: linux-x64
-          - os: macos-latest
-            rid: osx-arm64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

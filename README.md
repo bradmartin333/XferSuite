@@ -4,7 +4,7 @@
 
 ## Command line
 
-`xfersuite` analyzes Inlinepositions files without the app and writes Inline Positions' numbers as JSON, with the files' SHA-256 hashes, the parameters and any warnings. On Windows, choose *Install the xfersuite command line tool* in the installer. Each release also has it for Windows, Linux and macOS as a single file that needs nothing installed.
+`xfersuite` analyzes Inlinepositions files without the app and writes Inline Positions' numbers as JSON, with the files' SHA-256 hashes, the parameters and any warnings. On Windows, choose *Install the xfersuite command line tool* in the installer. Each release also has it for Windows and Linux as a single file that needs nothing installed. On macOS, build it as shown below.
 
 ```
 xfersuite inline analyze Inlinepositions.txt --threshold-x-um 10 --filter "SR<=20" --out result.json
@@ -14,4 +14,38 @@ xfersuite schema inline-result
 xfersuite --help
 ```
 
-Save Summary and Save Plot in Inline Positions write the same JSON beside the image, and `xfersuite inline verify` checks either against its files. On macOS, allow the downloaded file to run with `xattr -d com.apple.quarantine xfersuite`.
+Save Summary and Save Plot in Inline Positions write the same JSON beside the image, and `xfersuite inline verify` checks either against its files.
+
+### Building it on macOS
+
+1. Install [Homebrew](https://brew.sh) if you don't have it, then the .NET SDK and git:
+
+   ```
+   brew install --cask dotnet-sdk
+   brew install git
+   ```
+
+   Open a new terminal afterwards, so `dotnet` is on your PATH. `dotnet --version` should print 10.0 or later.
+
+2. Get the source. `master` always holds the latest release.
+
+   ```
+   git clone --depth 1 https://github.com/bradmartin333/XferSuite.git
+   cd XferSuite
+   ```
+
+3. Build `xfersuite` into `~/xfersuite`, as one file that runs without .NET. Use `osx-arm64` on Apple silicon (M1 and later) and `osx-x64` on an Intel Mac. `uname -m` prints `arm64` or `x86_64` if you aren't sure.
+
+   ```
+   dotnet publish XferSuite.Cli/XferSuite.Cli.fsproj -c Release -f net10.0 -r osx-arm64 --self-contained -p:PublishSingleFile=true -o ~/xfersuite
+   ```
+
+4. Put it on your PATH and check it runs:
+
+   ```
+   echo 'export PATH="$HOME/xfersuite:$PATH"' >> ~/.zshrc
+   source ~/.zshrc
+   xfersuite version
+   ```
+
+To check it computes what the Windows app computes, run the tests from the `XferSuite` folder: `dotnet test XferHelper.Tests/XferHelper.Tests.fsproj -c Release -f net10.0`. To update, run `git pull` in the `XferSuite` folder and repeat step 3.
