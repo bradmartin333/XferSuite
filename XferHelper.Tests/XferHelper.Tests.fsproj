@@ -8,10 +8,12 @@
 
   <ItemGroup>
     <Compile Include="TestData.fs" />
+    <Compile Include="Baseline.fs" />
     <Compile Include="StatsTests.fs" />
     <Compile Include="MetroTests.fs" />
     <Compile Include="PlacementTests.fs" />
     <Compile Include="PrintSimTests.fs" />
+    <Compile Include="BaselineTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
