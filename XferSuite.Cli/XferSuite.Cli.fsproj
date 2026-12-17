@@ -12,6 +12,11 @@
     <Version>4.12</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 
+    <!-- The SDK gives a .NET Framework exe the runtime of its platform: win-x64 for x64,
+         win-x86 for AnyCPU. Restoring both lets a restore without the platform, like CI's
+         nuget restore of the solution, serve an x64 build. -->
+    <RuntimeIdentifiers Condition="'$(TargetFramework)' == 'net472'">win-x86;win-x64</RuntimeIdentifiers>
+
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
