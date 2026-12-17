@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Text;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Text;
 using XferHelper;
 
 namespace XferSuite.Apps.InlinePositions
@@ -14,6 +16,9 @@ namespace XferSuite.Apps.InlinePositions
     /// </summary>
     public partial class MetroGraphs
     {
+        /// <summary>Everything read the last time the files were read, before the filters</summary>
+        private Provenance.Input _Input;
+
         /// <summary>The facts of each file, from the last time the files were read</summary>
         private Provenance.FileFacts[] _Files;
 
@@ -32,6 +37,7 @@ namespace XferSuite.Apps.InlinePositions
         {
             Provenance.Input input = Provenance.readAll(_Paths);
             Metro.Position[] raw = Metro.filterData(filters, input.Data.Positions);
+            _Input = input;
             _Files = input.Files;
             _Filters = filters;
             _Raw = raw;
@@ -80,6 +86,23 @@ namespace XferSuite.Apps.InlinePositions
                     ? "Prints: all"
                     : "Prints " + string.Join(" ", ShownPrints().Select(i => (i + 1).ToString(CultureInfo.InvariantCulture))));
             return Footer(parameters, Tuple.Create(0, 0));
+        }
+
+        /// <summary>Everything the window's numbers depend on, as the result JSON records them</summary>
+        private Report.Parameters ResultParameters() => new Report.Parameters(
+            ThresholdX, ThresholdY, TargetSigma, TargetYield, _Filters,
+            PrintThresholdX, PrintThresholdY, RemoveMedianError, RemoveFittedTransform);
+
+        /// <summary>
+        /// Writes the result JSON beside an exported image, with the image's name and .json, from
+        /// the data the window read. It is what xfersuite inline analyze writes for the same files
+        /// and parameters, and xfersuite inline verify can check it against the files.
+        /// </summary>
+        private void SaveResult(string imagePath)
+        {
+            Report.Run run = Report.ofInput(_Input, ResultParameters());
+            File.WriteAllText(Path.ChangeExtension(imagePath, ".json"),
+                Report.resultText(run, AppVersion, DateTimeOffset.Now), new UTF8Encoding(false));
         }
 
         /// <summary>A copy of the image with the lines written under it, wrapped to its width</summary>

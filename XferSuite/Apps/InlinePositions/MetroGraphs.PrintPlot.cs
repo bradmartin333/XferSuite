@@ -524,6 +524,7 @@ namespace XferSuite.Apps.InlinePositions
                         using (Bitmap output = WithFooter(bmp, PrintFooter(true)))
                             output.Save(saveFileDialog.FileName);
                     }
+                    SaveResult(saveFileDialog.FileName);
                 }
             }
         }

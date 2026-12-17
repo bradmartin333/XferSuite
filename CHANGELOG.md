@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A command line tool, `xfersuite`, for scripts and other systems. `xfersuite inline analyze` reads Inlinepositions files as Inline Positions does and writes its numbers as JSON: counts, yields, medians and 3σ, each print's stats, the files' SHA-256 hashes, the parameters and the warnings. `xfersuite inline validate` checks files without analyzing them, and `xfersuite inline verify` analyzes a saved result's files again and reports any difference. `xfersuite schema inline-result` writes the JSON's schema, and `xfersuite --help` lists the options and exit codes. Errors are one line of JSON with a code that never changes meaning.
 - The installer can install the `xfersuite` command line tool, and add it to PATH. It is off unless chosen, needs nothing more installed, and later installs and in-app updates remember the choice. Uninstalling takes it off PATH again.
 - Each release also has the `xfersuite` command line for Windows, Linux and macOS, as one file that needs nothing installed.
+- Save Summary and Save Plot in Inline Positions also save the result as JSON beside the image, with the same name and `.json`. It holds the numbers with the files' SHA-256 hashes, the parameters and the warnings, is what `xfersuite inline analyze` writes for the same files and parameters, and `xfersuite inline verify` checks it against the files.
 
 ### Changed
 

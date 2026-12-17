@@ -645,6 +645,7 @@ namespace XferSuite.Apps.InlinePositions
                     using (Bitmap plots = ComposeSummary())
                     using (Bitmap output = WithFooter(plots, SummaryFooter()))
                         output.Save(saveFileDialog.FileName);
+                    SaveResult(saveFileDialog.FileName);
                 }
             }
         }
