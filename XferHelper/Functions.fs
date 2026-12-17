@@ -592,6 +592,301 @@ module Metro =
         output
 
 /// <summary>
+/// A small JSON writer and reader, so XferHelper needs no JSON package in the app. What it
+/// writes is the same on .NET Framework and current .NET, so the app and the command line
+/// write the same text for the same result.
+/// </summary>
+module Json =
+    open System.Text
+
+    type Value =
+        | Null
+        | Bool of bool
+        | Number of float
+        | String of string
+        | Array of Value list
+        | Object of (string * Value) list
+
+    let private invariant = Globalization.CultureInfo.InvariantCulture
+
+    /// <summary>
+    /// A number rounded to 6 decimal places, or null for NaN and infinities, which JSON can't
+    /// hold. Rounding first makes the text the same on every runtime.
+    /// </summary>
+    let number (x: float) =
+        if Double.IsNaN x || Double.IsInfinity x then
+            Null
+        else
+            Number(Math.Round(x, 6))
+
+    let int (n: int) = Number(float n)
+
+    let private numberText (x: float) =
+        if x = Math.Floor x && abs x < 1e15 then
+            (int64 x).ToString(invariant)
+        else
+            // 15 digits read back as the same rounded value, and print alike on every runtime
+            x.ToString("G15", invariant)
+
+    let private quote (s: string) =
+        let sb = StringBuilder("\"")
+
+        for c in s do
+            match c with
+            | '"' -> sb.Append("\\\"") |> ignore
+            | '\\' -> sb.Append("\\\\") |> ignore
+            | '\n' -> sb.Append("\\n") |> ignore
+            | '\r' -> sb.Append("\\r") |> ignore
+            | '\t' -> sb.Append("\\t") |> ignore
+            | c when c < ' ' -> sb.AppendFormat(invariant, "\\u{0:x4}", Operators.int c) |> ignore
+            | c -> sb.Append(c) |> ignore
+
+        sb.Append('"').ToString()
+
+    let rec private scalarText (v: Value) =
+        match v with
+        | Null -> "null"
+        | Bool b -> if b then "true" else "false"
+        | Number x -> numberText x
+        | String s -> quote s
+        | Array items -> "[" + (items |> List.map scalarText |> String.concat ", ") + "]"
+        | Object [] -> "{}"
+        | Object _ -> invalidOp "Objects aren't written on one line"
+
+    let private isScalar (v: Value) =
+        match v with
+        | Array _
+        | Object (_ :: _) -> false
+        | _ -> true
+
+    /// <summary>
+    /// Writes a value with two-space indents and \n line ends. Arrays of plain values are
+    /// written on one line.
+    /// </summary>
+    let write (value: Value) =
+        let sb = StringBuilder()
+
+        let rec go (indent: string) (v: Value) =
+            match v with
+            | Array items when items |> List.forall isScalar -> sb.Append(scalarText v) |> ignore
+            | Array items ->
+                sb.Append("[\n") |> ignore
+
+                items
+                |> List.iteri (fun i item ->
+                    if i > 0 then sb.Append(",\n") |> ignore
+                    sb.Append(indent + "  ") |> ignore
+                    go (indent + "  ") item)
+
+                sb.Append("\n" + indent + "]") |> ignore
+            | Object (_ :: _ as fields) ->
+                sb.Append("{\n") |> ignore
+
+                fields
+                |> List.iteri (fun i (name, item) ->
+                    if i > 0 then sb.Append(",\n") |> ignore
+                    sb.Append(indent + "  " + quote name + ": ") |> ignore
+                    go (indent + "  ") item)
+
+                sb.Append("\n" + indent + "}") |> ignore
+            | _ -> sb.Append(scalarText v) |> ignore
+
+        go "" value
+        sb.ToString()
+
+    /// <summary>Reads JSON text</summary>
+    /// <exception cref="System.FormatException">The text isn't JSON</exception>
+    let parse (text: string) =
+        let mutable i = 0
+        let fail (what: string) = raise (FormatException(sprintf "%s at character %d" what (i + 1)))
+
+        let skip () =
+            while i < text.Length && Char.IsWhiteSpace text.[i] do
+                i <- i + 1
+
+        let expect (c: char) =
+            skip ()
+            if i >= text.Length || text.[i] <> c then fail (sprintf "Expected '%c'" c)
+            i <- i + 1
+
+        let literal (word: string) (v: Value) =
+            if String.CompareOrdinal(text, i, word, 0, word.Length) = 0 then
+                i <- i + word.Length
+                v
+            else
+                fail "Unexpected text"
+
+        let str () =
+            expect '"'
+            let sb = StringBuilder()
+            let mutable closed = false
+
+            while not closed do
+                if i >= text.Length then fail "Unclosed string"
+                let c = text.[i]
+                i <- i + 1
+
+                match c with
+                | '"' -> closed <- true
+                | '\\' ->
+                    if i >= text.Length then fail "Unclosed string"
+                    let e = text.[i]
+                    i <- i + 1
+
+                    match e with
+                    | '"' -> sb.Append('"') |> ignore
+                    | '\\' -> sb.Append('\\') |> ignore
+                    | '/' -> sb.Append('/') |> ignore
+                    | 'b' -> sb.Append('\b') |> ignore
+                    | 'f' -> sb.Append('\f') |> ignore
+                    | 'n' -> sb.Append('\n') |> ignore
+                    | 'r' -> sb.Append('\r') |> ignore
+                    | 't' -> sb.Append('\t') |> ignore
+                    | 'u' when i + 4 <= text.Length ->
+                        match Int32.TryParse(text.Substring(i, 4), Globalization.NumberStyles.HexNumber, invariant) with
+                        | true, code ->
+                            sb.Append(char code) |> ignore
+                            i <- i + 4
+                        | _ -> fail "Bad \\u escape"
+                    | _ -> fail "Bad escape"
+                | c -> sb.Append(c) |> ignore
+
+            sb.ToString()
+
+        let num () =
+            let start = i
+
+            while i < text.Length && "+-0123456789.eE".IndexOf text.[i] >= 0 do
+                i <- i + 1
+
+            match Double.TryParse(text.Substring(start, i - start), Globalization.NumberStyles.Float, invariant) with
+            | true, x when i > start -> Number x
+            | _ ->
+                i <- start
+                fail "Bad number"
+
+        let rec value () =
+            skip ()
+            if i >= text.Length then fail "Expected a value"
+
+            match text.[i] with
+            | '{' ->
+                i <- i + 1
+                skip ()
+
+                if i < text.Length && text.[i] = '}' then
+                    i <- i + 1
+                    Object []
+                else
+                    let fields = ResizeArray()
+                    let mutable more = true
+
+                    while more do
+                        let name = str ()
+                        expect ':'
+                        fields.Add((name, value ()))
+                        skip ()
+
+                        if i < text.Length && text.[i] = ',' then
+                            i <- i + 1
+                            skip ()
+                        else
+                            expect '}'
+                            more <- false
+
+                    Object(List.ofSeq fields)
+            | '[' ->
+                i <- i + 1
+                skip ()
+
+                if i < text.Length && text.[i] = ']' then
+                    i <- i + 1
+                    Array []
+                else
+                    let items = ResizeArray()
+                    let mutable more = true
+
+                    while more do
+                        items.Add(value ())
+                        skip ()
+
+                        if i < text.Length && text.[i] = ',' then
+                            i <- i + 1
+                        else
+                            expect ']'
+                            more <- false
+
+                    Array(List.ofSeq items)
+            | '"' -> String(str ())
+            | 't' -> literal "true" (Bool true)
+            | 'f' -> literal "false" (Bool false)
+            | 'n' -> literal "null" Null
+            | c when c = '-' || Char.IsDigit c -> num ()
+            | _ -> fail "Unexpected character"
+
+        let v = value ()
+        skip ()
+        if i < text.Length then fail "Unexpected text after the value"
+        v
+
+    /// The value of a field of an object, or None if it isn't an object or has no such field
+    let field (name: string) (v: Value) =
+        match v with
+        | Object fields -> fields |> List.tryFind (fun (n, _) -> n = name) |> Option.map snd
+        | _ -> None
+
+    let asString (v: Value) =
+        match v with
+        | String s -> Some s
+        | _ -> None
+
+    let asNumber (v: Value) =
+        match v with
+        | Number x -> Some x
+        | _ -> None
+
+    let asBool (v: Value) =
+        match v with
+        | Bool b -> Some b
+        | _ -> None
+
+    let asArray (v: Value) =
+        match v with
+        | Array items -> Some items
+        | _ -> None
+
+    let private text (v: Value) =
+        match v with
+        | Array _
+        | Object _ -> write v
+        | _ -> scalarText v
+
+    /// <summary>
+    /// Where two values differ: each path, with the text of the first and second value, or
+    /// "(none)" for a field or item one of them lacks. Numbers that write alike, like 1 and 1.0,
+    /// are the same. A path is like a.b[2].c.
+    /// </summary>
+    let differences (a: Value) (b: Value) =
+        let rec go (path: string) (a: Value option) (b: Value option) : (string * string * string) list =
+            let join (name: string) = if path = "" then name else path + "." + name
+
+            match a, b with
+            | Some (Object fa), Some (Object fb) ->
+                let names =
+                    (fa |> List.map fst) @ (fb |> List.map fst |> List.filter (fun n -> not (List.exists (fun (m, _) -> m = n) fa)))
+
+                names |> List.collect (fun n -> go (join n) (field n (Object fa)) (field n (Object fb)))
+            | Some (Array ia), Some (Array ib) ->
+                [ 0 .. max ia.Length ib.Length - 1 ]
+                |> List.collect (fun k -> go (sprintf "%s[%d]" path k) (List.tryItem k ia) (List.tryItem k ib))
+            | _ ->
+                let show = Option.map text >> Option.defaultValue "(none)"
+                let sa, sb = show a, show b
+                if sa = sb then [] else [ path, sa, sb ]
+
+        go "" (Some a) (Some b)
+
+/// <summary>
 /// What an Inline Positions export records about where its numbers came from, and warnings
 /// about the data. Built only from what XferSuite can see: an Inlinepositions file names no
 /// tool, recipe, time or tolerance.
