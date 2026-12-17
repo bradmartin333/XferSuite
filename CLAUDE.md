@@ -15,8 +15,9 @@ MSBuild is not on PATH on this machine. Use the VS 18 Community copy:
 ```
 
 - NuGet packages are already restored in `packages/`. CI runs `nuget restore` and then builds `Release|x64`, which is the configuration the installer ships.
-- If the user is running XferSuite from `bin\Debug`, the build can't overwrite the DLLs. Add `-p:OutDir=<scratch dir>\` instead of stopping their process.
-- Tests (xUnit, F#, covering only `XferHelper`): `dotnet test XferHelper.Tests/XferHelper.Tests.fsproj -c Release`
+- If the user is running XferSuite from `bin\Debug`, the build can't overwrite the DLLs. Add `-p:OutDir=<scratch dir>\` instead of stopping their process. `XferHelper` builds for both `net472` and `netstandard2.0`, and with one `OutDir` the two builds land in the same folder, so check that the copy of `XferHelper.dll` next to `XferSuite.exe` is the `net472` one.
+- Tests (xUnit, F#, covering only `XferHelper`): `dotnet test XferHelper.Tests/XferHelper.Tests.fsproj -c Release`. They run twice, on `net472` and on `net10.0`, which uses the `netstandard2.0` build.
+- `XferHelper.Tests/BaselineTests.fs` pins every number Inline Positions reports (analysis definition 1). Never change an expected value there to make a test pass: a failure means a reported number moved.
 - Single test or class: add `--filter "FullyQualifiedName~<class or test name>"`.
 - Version consistency check: `powershell -File scripts/Test-Version.ps1`
 - The user keeps the solution open in Visual Studio. After you add, rename or remove a source file, VS can save its stale `XferSuite.csproj` over yours and drop the new `<Compile>` entries. Tell the user to reload the project, and check `git diff XferSuite/XferSuite.csproj` if a type goes missing.
@@ -27,7 +28,7 @@ Ways to check UI code without clicking through it:
 
 ## Architecture
 
-- **`XferHelper/`** (F# library) holds the data parsing and statistics, organized as modules in `Functions.fs`. It is the only code with unit tests, so put new data logic here rather than in the forms.
+- **`XferHelper/`** (F# library) holds the data parsing and statistics, organized as modules in `Functions.fs`. It is the only code with unit tests, so put new data logic here rather than in the forms. Every number Inline Positions shows comes from its `Analysis` module, and the form only draws them.
 - **`XferSuite/`** (C# WinForms) is the UI. `MainMenu` opens each tool's form, and each tool lives in its own folder under `Apps/`. Tools check a file's format through `XferHelper` before opening it, and plot with OxyPlot.
 - **`Settings`** form also runs the update check on startup: it reads the latest GitHub release, downloads `XferSuiteSetup.exe`, checks its SHA-256 against the attached `.sha256` asset and runs it.
 

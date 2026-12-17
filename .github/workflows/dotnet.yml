@@ -24,6 +24,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TARGETS_MASTER: ${{ github.ref == 'refs/heads/master' || github.base_ref == 'master' }}
         run: ./scripts/Test-Version.ps1 -Release:($env:TARGETS_MASTER -eq 'true') -NotesPath release-notes.md
+      # The tests also run on current .NET, against XferHelper's netstandard2.0 build
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v3
         with:
