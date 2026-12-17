@@ -14,6 +14,7 @@
     <Compile Include="PlacementTests.fs" />
     <Compile Include="PrintSimTests.fs" />
     <Compile Include="BaselineTests.fs" />
+    <Compile Include="ProvenanceTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

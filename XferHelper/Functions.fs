@@ -130,6 +130,25 @@ module Files =
                 line <- reader.ReadLine()
         }
 
+    /// The bytes of a file, read without locking it, like readLines
+    let readBytes (path: string) =
+        use stream =
+            new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite ||| FileShare.Delete)
+
+        use memory = new MemoryStream()
+        stream.CopyTo memory
+        memory.ToArray()
+
+    /// The lines of text in a file's bytes, decoded as readLines decodes the file
+    let linesOf (bytes: byte []) =
+        use reader = new StreamReader(new MemoryStream(bytes))
+
+        [| let mutable line = reader.ReadLine()
+
+           while not (isNull line) do
+               yield line
+               line <- reader.ReadLine() |]
+
 module Metro =
     [<Literal>]
     let CSVschema =
@@ -364,41 +383,51 @@ module Metro =
           Skipped: int
           Quality: string [] }
 
+    /// <returns>
+    /// Each data row of a file's lines, with its position or None if it can't be read, and
+    /// the quality columns the header has. Blank rows are left out.
+    /// </returns>
+    let parseRows (lines: string []) =
+        let rows =
+            lines
+            |> Array.skip (min 1 lines.Length)
+            |> Array.filter (fun x -> x <> "")
+
+        // Find the columns from this file's own header so earlier files can't affect parsing.
+        // A file whose header is missing columns has no row that can be read.
+        match (if lines.Length > 0 then readHeader lines.[0] else Error [||]) with
+        | Ok layout -> rows |> Array.map (fun row -> row, tryToPosition layout row), presentQuality layout
+        | Error _ -> rows |> Array.map (fun row -> row, None), [||]
+
+    /// The ReadResult of rows from parseRows
+    let ofRows (rows: (string * Position option) [], quality: string []) =
+        { Positions = rows |> Array.choose snd
+          Skipped = rows |> Array.filter (snd >> Option.isNone) |> Array.length
+          Quality = quality }
+
     /// <summary>
     /// Reads every data row of a file. Rows that can't be read, like a last line that
     /// the printer is still writing, are skipped and counted instead of failing the read.
     /// </summary>
     let read (path: string) =
-        let data = Files.readLines path |> Seq.toArray
-
-        let rows =
-            data
-            |> Array.skip (min 1 data.Length)
-            |> Array.filter (fun x -> x <> "")
-
-        // Find the columns from this file's own header so earlier files can't affect parsing.
-        // A file whose header is missing columns has no row that can be read.
-        let parsed, quality =
-            match (if data.Length > 0 then readHeader data.[0] else Error [||]) with
-            | Ok layout -> rows |> Array.map (tryToPosition layout), presentQuality layout
-            | Error _ -> rows |> Array.map (fun _ -> None), [||]
-
-        { Positions = parsed |> Array.choose id
-          Skipped = parsed |> Array.filter Option.isNone |> Array.length
-          Quality = quality }
+        Files.readLines path
+        |> Seq.toArray
+        |> parseRows
+        |> ofRows
 
     /// <summary>
-    /// Reads several files as one, like read. The positions are in the order of the files,
-    /// the skipped rows are added up and the quality columns are those any file has.
+    /// Several files' results as one. The positions are in the order of the files, the
+    /// skipped rows are added up and the quality columns are those any file has.
     /// </summary>
-    let readAll (paths: string []) =
-        let results = paths |> Array.map read
-
+    let combine (results: ReadResult []) =
         { Positions = results |> Array.collect (fun r -> r.Positions)
           Skipped = results |> Array.sumBy (fun r -> r.Skipped)
           Quality =
             qualityColumns
             |> Array.filter (fun column -> results |> Array.exists (fun r -> Array.contains column r.Quality)) }
+
+    /// Reads several files as one, like read, and combines them
+    let readAll (paths: string []) = paths |> Array.map read |> combine
 
     let reader (path: string) = (read path).Positions
 
@@ -556,6 +585,274 @@ module Metro =
             output <- applyFilter filter output
 
         output
+
+/// <summary>
+/// What an Inline Positions export records about where its numbers came from, and warnings
+/// about the data. Built only from what XferSuite can see: an Inlinepositions file names no
+/// tool, recipe, time or tolerance.
+/// </summary>
+module Provenance =
+    open System.Security.Cryptography
+    open System.Text.RegularExpressions
+
+    /// <summary>
+    /// The version of the math behind the reported numbers. v4.12's Inline Positions is 1. A
+    /// change to any reported number takes a new number, and a number is never reused.
+    /// </summary>
+    [<Literal>]
+    let AnalysisDefinition = 1
+
+    let private invariant = Globalization.CultureInfo.InvariantCulture
+
+    /// <summary>
+    /// What XferSuite can see of one file it read: its name, the SHA-256 of the bytes it parsed
+    /// (lowercase hex), its last-modified time (UTC), the rows read and skipped, and how many of
+    /// the skipped rows hold numbers with decimal commas
+    /// </summary>
+    type FileFacts =
+        { Name: string
+          Sha256: string
+          LastModified: DateTimeOffset
+          Rows: int
+          Skipped: int
+          CommaRows: int }
+
+    /// Files read as one, like Metro.readAll, and the facts of each
+    type Input =
+        { Data: Metro.ReadResult
+          Files: FileFacts [] }
+
+    let private commaNumber = Regex(@"^\s*-?\d+,\d+\s*$")
+
+    let private usesDecimalCommas (row: string) =
+        row.Split('\t') |> Array.exists commaNumber.IsMatch
+
+    /// <summary>
+    /// Reads a file like Metro.read, from the same bytes that are hashed, so the hash is of
+    /// exactly the data read even while the tool is still writing the file
+    /// </summary>
+    let readFile (path: string) =
+        let modified = DateTimeOffset(File.GetLastWriteTimeUtc path)
+        let bytes = Files.readBytes path
+
+        let hash =
+            use sha = SHA256.Create()
+            sha.ComputeHash bytes
+
+        let rows, quality = Metro.parseRows (Files.linesOf bytes)
+        let data = Metro.ofRows (rows, quality)
+
+        let commaRows =
+            rows
+            |> Array.filter (fun (row, position) -> position.IsNone && usesDecimalCommas row)
+            |> Array.length
+
+        data,
+        { Name = Path.GetFileName path
+          Sha256 = hash |> Array.map (fun b -> b.ToString("x2")) |> String.concat ""
+          LastModified = modified
+          Rows = data.Positions.Length
+          Skipped = data.Skipped
+          CommaRows = commaRows }
+
+    /// Reads several files as one, like Metro.readAll, with the facts of each
+    let readAll (paths: string []) =
+        let results = paths |> Array.map readFile
+
+        { Data = results |> Array.map fst |> Metro.combine
+          Files = results |> Array.map snd }
+
+    /// A row the tool judged: its errors (mm) and whether the tool passed it
+    type ToolRow = { XE: float; YE: float; Passed: bool }
+
+    /// <summary>
+    /// Problems with a set of positions that don't change any number but can make them
+    /// misleading. Prints are named as in Metro.prints. UnknownTokens are the
+    /// Yield_Measure/Alignment_Measure pairs that XferPrint doesn't write, with their counts.
+    /// The tool passed ToolPass positions (PASS/PASS) and failed ToolFail (PASS/FAIL).
+    /// </summary>
+    type Checks =
+        { Rows: int
+          /// Rows with the print and stamp site of an earlier row
+          DuplicateRows: int
+          /// Sites with more than one row
+          DuplicateSites: int
+          /// The most common number of rows in a print, the larger on a tie, or 0 with no rows
+          UsualPrintRows: int
+          /// The prints with another number of rows, with their rows
+          OddPrints: (string * int) []
+          UnknownTokenRows: int
+          UnknownTokens: (string * int) []
+          ToolPass: int
+          ToolFail: int
+          ToolRows: ToolRow [] }
+
+    /// The pairs XferPrint writes: placed and passed, placed and failed, and missing
+    let private knownTokens =
+        set [ "PASS", "PASS"
+              "PASS", "FAIL"
+              "FAIL", "NA" ]
+
+    /// <summary>
+    /// Checks positions as read. Call it before Metro.rescore, which overwrites the tool's
+    /// verdict in Alignment_Measure.
+    /// </summary>
+    let check (data: Metro.Position []) =
+        let sites =
+            data
+            |> Array.countBy (fun p -> p.RR, p.RC, p.R, p.C, p.SR, p.SC)
+
+        let prints =
+            data
+            |> Array.countBy (fun p -> string (p.RR, p.RC, p.R, p.C))
+
+        let usual =
+            if prints.Length = 0 then
+                0
+            else
+                prints
+                |> Array.countBy snd
+                |> Array.maxBy (fun (rows, printCount) -> printCount, rows)
+                |> fst
+
+        let unknown =
+            data
+            |> Array.map (fun p -> p.Yld, p.Aln)
+            |> Array.filter (knownTokens.Contains >> not)
+            |> Array.countBy (fun (yld, aln) -> yld + "/" + aln)
+
+        let toolRows =
+            data
+            |> Array.choose (fun p ->
+                match p.Yld, p.Aln with
+                | "PASS", "PASS" -> Some { XE = p.XE; YE = p.YE; Passed = true }
+                | "PASS", "FAIL" -> Some { XE = p.XE; YE = p.YE; Passed = false }
+                | _ -> None)
+
+        { Rows = data.Length
+          DuplicateRows = data.Length - sites.Length
+          DuplicateSites = sites |> Array.filter (fun (_, n) -> n > 1) |> Array.length
+          UsualPrintRows = usual
+          OddPrints = prints |> Array.filter (fun (_, n) -> n <> usual)
+          UnknownTokenRows = unknown |> Array.sumBy snd
+          UnknownTokens = unknown
+          ToolPass = toolRows |> Array.filter (fun r -> r.Passed) |> Array.length
+          ToolFail = toolRows |> Array.filter (fun r -> not r.Passed) |> Array.length
+          ToolRows = toolRows }
+
+    /// <returns>
+    /// The positions the tool failed that XferSuite passes at the thresholds (µm), and the
+    /// positions the tool passed that XferSuite fails
+    /// </returns>
+    let disagreements (thresholdX: float) (thresholdY: float) (checks: Checks) =
+        // The same test as Metro.rescore with no offset, so NaN errors fail
+        let within (r: ToolRow) =
+            Math.Abs(r.XE - 0.0) <= thresholdX / 1e3
+            && Math.Abs(r.YE - 0.0) <= thresholdY / 1e3
+
+        checks.ToolRows
+        |> Array.filter (fun r -> not r.Passed && within r)
+        |> Array.length,
+        checks.ToolRows
+        |> Array.filter (fun r -> r.Passed && not (within r))
+        |> Array.length
+
+    let private count (n: int) (one: string) (many: string) =
+        sprintf "%d %s" n (if n = 1 then one else many)
+
+    /// Odd prints named in one warning, before the rest are only counted
+    let private oddPrintsNamed = 5
+
+    /// The warnings that don't depend on the parameters, for when the data is read
+    let openWarnings (files: FileFacts []) (checks: Checks) =
+        let skipped = files |> Array.sumBy (fun f -> f.Skipped)
+        let commas = files |> Array.sumBy (fun f -> f.CommaRows)
+
+        [| if commas > 0 then
+               sprintf "Skipped %s that use decimal commas, such as 0,00037. XferSuite reads only decimal points." (count commas "row" "rows")
+           if skipped > commas then
+               sprintf
+                   "Skipped %s that could not be read. %s may still be being written, or have damaged rows."
+                   (count (skipped - commas) "row" "rows")
+                   (if files.Length = 1 then "The file" else "A file")
+           if checks.DuplicateSites > 0 then
+               sprintf
+                   "%s measured more than once, adding %s. Every row is counted."
+                   (count checks.DuplicateSites "site was" "sites were")
+                   (count checks.DuplicateRows "row" "rows")
+           match checks.OddPrints with
+           | [||] -> ()
+           | [| print, rows |] -> sprintf "Print %s has %s. Most prints have %d." print (count rows "row" "rows") checks.UsualPrintRows
+           | odd ->
+               let named =
+                   odd
+                   |> Array.truncate oddPrintsNamed
+                   |> Array.map (fun (print, rows) -> sprintf "%s %d" print rows)
+                   |> String.concat ", "
+
+               let more =
+                   if odd.Length > oddPrintsNamed then
+                       sprintf " and %d more" (odd.Length - oddPrintsNamed)
+                   else
+                       ""
+
+               sprintf "%d prints don't have the usual %d rows: %s%s." odd.Length checks.UsualPrintRows named more
+           if checks.UnknownTokenRows > 0 then
+               sprintf
+                   "%s Yield_Measure/Alignment_Measure values that XferPrint doesn't write: %s. They may be counted as passing."
+                   (count checks.UnknownTokenRows "row has" "rows have")
+                   (checks.UnknownTokens
+                    |> Array.map (fun (tokens, n) -> sprintf "%s (%d)" tokens n)
+                    |> String.concat ", ") |]
+
+    /// <returns>A warning that the tool's verdict differs from XferSuite's, from disagreements, or null if it doesn't</returns>
+    let disagreementWarning (toolFailedPassed: int, toolPassedFailed: int) =
+        if toolFailedPassed + toolPassedFailed = 0 then
+            null
+        else
+            sprintf
+                "The tool's own verdict differs at %s: it failed %d that XferSuite passes, and passed %d that XferSuite fails."
+                (count (toolFailedPassed + toolPassedFailed) "position" "positions")
+                toolFailedPassed
+                toolPassedFailed
+
+    /// <summary>
+    /// The lines that say where an export's numbers came from: each file, the parameters and
+    /// filters, the tool's own verdict, every warning, and the version and time of the export.
+    /// Times are shown in the export time's offset.
+    /// </summary>
+    /// <param name="parameters">The parameters the export's numbers depend on, each with its value and unit</param>
+    /// <param name="filters">The data filters, each a field, comparison and value</param>
+    /// <param name="disagree">The tool's disagreements with XferSuite at the export's thresholds</param>
+    let footer
+        (files: FileFacts [])
+        (checks: Checks)
+        (parameters: string [])
+        (filters: string [] [])
+        (disagree: int * int)
+        (appVersion: string)
+        (exportedAt: DateTimeOffset)
+        =
+        let time (t: DateTimeOffset) =
+            t.ToOffset(exportedAt.Offset).ToString("yyyy-MM-dd HH:mm:ss zzz", invariant)
+
+        let filterText =
+            if filters.Length = 0 then
+                "Filters: none"
+            else
+                "Filters (positions and errors in mm): "
+                + (filters |> Array.map (String.concat " ") |> String.concat ", ")
+
+        [| for f in files do
+               sprintf "%s  SHA-256 %s  modified %s  %d rows read, %d skipped" f.Name f.Sha256 (time f.LastModified) f.Rows f.Skipped
+           sprintf "Parameters: %s. %s" (String.concat ", " parameters) filterText
+           sprintf "Tool verdict in the files: %d pass, %d fail" checks.ToolPass checks.ToolFail
+           for warning in openWarnings files checks do
+               "Warning: " + warning
+           match disagreementWarning disagree with
+           | null -> ()
+           | warning -> "Warning: " + warning
+           sprintf "XferSuite %s, analysis definition %d, exported %s" appVersion AnalysisDefinition (time exportedAt) |]
 
 /// Summary metrics for placement error, for comparing tools against a baseline
 module Placement =
