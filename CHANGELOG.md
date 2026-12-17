@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The installer can install the `xfersuite` command line tool, and add it to PATH. It is off unless chosen, needs nothing more installed, and later installs and in-app updates remember the choice. Uninstalling takes it off PATH again.
 - Each release also has the `xfersuite` command line for Windows, Linux and macOS, as one file that needs nothing installed.
 - Save Summary and Save Plot in Inline Positions also save the result as JSON beside the image, with the same name and `.json`. It holds the numbers with the files' SHA-256 hashes, the parameters and the warnings, is what `xfersuite inline analyze` writes for the same files and parameters, and `xfersuite inline verify` checks it against the files.
+- XferSuite opens Inlinepositions files given on its command line, or dropped on its icon, merged in one Inline Positions window.
 
 ### Changed
 
