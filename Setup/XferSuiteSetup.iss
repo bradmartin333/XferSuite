@@ -8,6 +8,8 @@
 #define MyAppExeName "XferSuite.exe"
 ; Build output to package, relative to this script
 #define SourceDir "..\XferSuite\bin\x64\Release"
+; The xfersuite command line, built for .NET Framework so it needs nothing more installed
+#define CliDir "..\XferSuite.Cli\bin\x64\Release\net472"
 
 [Setup]
 ; NOTE: The value of AppId uniquely identifies this application. Do not use the same AppId value in installers for other applications.
@@ -30,12 +32,17 @@ OutputBaseFilename=XferSuiteSetup
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
+; Tells running programs when the command line is added to or removed from PATH
+ChangesEnvironment=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+; Remembered by later installs and in-app updates
+Name: "cli"; Description: "Install the xfersuite command line tool, for scripts"; GroupDescription: "Command line:"; Flags: unchecked
+Name: "cli\path"; Description: "Add xfersuite to PATH"
 
 [Files]
 ; Top-level build output only: the culture folders and the loose Resources copy are not needed at runtime
@@ -43,7 +50,16 @@ Source: "{#SourceDir}\*.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\*.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\*.config"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\*.pdb"; DestDir: "{app}"; Flags: ignoreversion
+; In its own folder, because xfersuite.exe and XferSuite.exe are the same name on Windows
+Source: "{#CliDir}\*.exe"; DestDir: "{app}\cli"; Tasks: cli; Flags: ignoreversion
+Source: "{#CliDir}\*.dll"; DestDir: "{app}\cli"; Tasks: cli; Flags: ignoreversion
+Source: "{#CliDir}\*.config"; DestDir: "{app}\cli"; Tasks: cli; Flags: ignoreversion
+Source: "{#CliDir}\*.pdb"; DestDir: "{app}\cli"; Tasks: cli; Flags: ignoreversion
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
+
+[InstallDelete]
+; Installed again if chosen, so an install without the command line leaves none behind
+Type: filesandordirs; Name: "{app}\cli"
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -52,3 +68,80 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
+[Code]
+const
+  EnvironmentKey = 'Environment';
+
+function CliFolder: string;
+begin
+  Result := ExpandConstant('{app}\cli');
+end;
+
+// The user's PATH without the command line's folder, and whether the folder was in it
+function PathWithoutCli(Path: string; var Found: Boolean): string;
+var
+  Rest, Part: string;
+  P: Integer;
+begin
+  Result := '';
+  Found := False;
+  Rest := Path;
+  while Rest <> '' do
+  begin
+    P := Pos(';', Rest);
+    if P = 0 then
+    begin
+      Part := Rest;
+      Rest := '';
+    end
+    else
+    begin
+      Part := Copy(Rest, 1, P - 1);
+      Rest := Copy(Rest, P + 1, Length(Rest));
+    end;
+    if CompareText(RemoveBackslashUnlessRoot(Trim(Part)), CliFolder) = 0 then
+      Found := True
+    else if Part <> '' then
+    begin
+      if Result <> '' then
+        Result := Result + ';';
+      Result := Result + Part;
+    end;
+  end;
+end;
+
+// Adds the command line's folder to the user's PATH, or takes it out
+procedure SetCliOnPath(OnPath: Boolean);
+var
+  Path, Without: string;
+  Found: Boolean;
+begin
+  if not RegQueryStringValue(HKEY_CURRENT_USER, EnvironmentKey, 'Path', Path) then
+    Path := '';
+  Without := PathWithoutCli(Path, Found);
+  if OnPath and not Found then
+  begin
+    if Path <> '' then
+      Path := Path + ';';
+    RegWriteExpandStringValue(HKEY_CURRENT_USER, EnvironmentKey, 'Path', Path + CliFolder);
+  end
+  else if not OnPath and Found then
+  begin
+    if Without = '' then
+      RegDeleteValue(HKEY_CURRENT_USER, EnvironmentKey, 'Path')
+    else
+      RegWriteExpandStringValue(HKEY_CURRENT_USER, EnvironmentKey, 'Path', Without);
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    SetCliOnPath(WizardIsTaskSelected('cli\path'));
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+    SetCliOnPath(False);
+end;
