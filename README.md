@@ -48,4 +48,4 @@ Save Summary and Save Plot in Inline Positions write the same JSON beside the im
    xfersuite version
    ```
 
-To check it computes what the Windows app computes, run the tests from the `XferSuite` folder: `dotnet test XferHelper.Tests/XferHelper.Tests.fsproj -c Release -f net10.0`. To update, run `git pull` in the `XferSuite` folder and repeat step 3.
+To check it computes what the Windows app computes, run the tests from the `XferSuite` folder: `dotnet test XferHelper.Tests/XferHelper.Tests.fsproj -c Release -f net10.0`. If you only have a newer .NET than 10 (for example Homebrew's current one), the tests stop with "You must install or update .NET to run this application". Run them with `DOTNET_ROLL_FORWARD=Major` in front of the command to use the newer runtime. To update, run `git pull` in the `XferSuite` folder and repeat step 3.
