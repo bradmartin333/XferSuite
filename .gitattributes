@@ -1,0 +1,2 @@
+# Sample data is kept byte for byte, so its SHA-256 is the same in every checkout
+samples/*.txt -text

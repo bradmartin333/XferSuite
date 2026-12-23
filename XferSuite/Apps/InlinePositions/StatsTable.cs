@@ -24,10 +24,10 @@ namespace XferSuite.Apps.InlinePositions
         }
 
         /// <summary>
-        /// Copies the context lines, a header row and one row per print to the clipboard as
-        /// tab-separated text for pasting into Excel
+        /// Copies the context lines, a header row, one row per print and, after a blank line,
+        /// the notes to the clipboard as tab-separated text for pasting into Excel
         /// </summary>
-        public static void CopyToClipboard(IEnumerable<string> context, string[] header, IEnumerable<string[]> rows)
+        public static void CopyToClipboard(IEnumerable<string> context, string[] header, IEnumerable<string[]> rows, IEnumerable<string> notes)
         {
             System.Text.StringBuilder sb = new System.Text.StringBuilder();
             foreach (string line in context)
@@ -35,6 +35,9 @@ namespace XferSuite.Apps.InlinePositions
             sb.AppendLine(string.Join("\t", header));
             foreach (string[] row in rows)
                 sb.AppendLine(string.Join("\t", row));
+            sb.AppendLine();
+            foreach (string line in notes)
+                sb.AppendLine(line);
             try
             {
                 // Retry in case another program briefly has the clipboard open

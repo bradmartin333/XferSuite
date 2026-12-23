@@ -10,8 +10,9 @@ namespace XferSuite
         /// <summary>
         /// The main entry point for the application.
         /// </summary>
+        /// <param name="args">Inlinepositions files to open in Inline Positions, merged</param>
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
             // Errors are reported with a message and a log entry instead of the default crash dialog
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -20,7 +21,7 @@ namespace XferSuite
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainMenu());
+            Application.Run(new MainMenu(args));
         }
 
         private static readonly string LogPath = Path.Combine(

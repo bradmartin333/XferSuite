@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net472</TargetFramework>
+    <!-- The app's runtime, and current .NET, which uses XferHelper's netstandard2.0 build -->
+    <TargetFrameworks>net472;net10.0</TargetFrameworks>
     <Platforms>AnyCPU;x64</Platforms>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
@@ -8,10 +9,17 @@
 
   <ItemGroup>
     <Compile Include="TestData.fs" />
+    <Compile Include="Baseline.fs" />
     <Compile Include="StatsTests.fs" />
     <Compile Include="MetroTests.fs" />
     <Compile Include="PlacementTests.fs" />
     <Compile Include="PrintSimTests.fs" />
+    <Compile Include="BaselineTests.fs" />
+    <Compile Include="ProvenanceTests.fs" />
+    <Compile Include="AnalysisTests.fs" />
+    <Compile Include="JsonTests.fs" />
+    <Compile Include="ReportTests.fs" />
+    <Compile Include="CliTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -26,5 +34,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\XferHelper\XferHelper.fsproj" />
+    <ProjectReference Include="..\XferSuite.Cli\XferSuite.Cli.fsproj" />
   </ItemGroup>
 </Project>

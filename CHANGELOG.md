@@ -9,10 +9,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Several Inlinepositions files can be selected at once, and open merged in one Inline Positions window. Data filters apply to every merged file.
+- Inline Positions exports say where their numbers came from. Save Summary and Save Plot images end with a footer, and Copy Stats ends with the same lines: each file's name, SHA-256 and last-modified time, the rows read and skipped, the parameters and data filters used, the tool's own pass and fail counts, any warnings, and the XferSuite version, analysis definition and export time. Save Summary also warns where the tool's own verdict differs from XferSuite's at the thresholds used. No number changes.
+- A command line tool, `xfersuite`, for scripts and other systems. `xfersuite inline analyze` reads Inlinepositions files as Inline Positions does and writes its numbers as JSON: counts, yields, medians and 3σ, each print's stats, the files' SHA-256 hashes, the parameters and the warnings. `xfersuite inline validate` checks files without analyzing them, and `xfersuite inline verify` analyzes a saved result's files again and reports any difference. `xfersuite schema inline-result` writes the JSON's schema, and `xfersuite --help` lists the options and exit codes. Errors are one line of JSON with a code that never changes meaning.
+- The installer can install the `xfersuite` command line tool, and add it to PATH. It is off unless chosen, needs nothing more installed, and later installs and in-app updates remember the choice. Uninstalling takes it off PATH again.
+- Each release also has the `xfersuite` command line for Windows and Linux, as one file that needs nothing installed. The README shows how to build it on Ubuntu and macOS.
+- Save Summary and Save Plot in Inline Positions also save the result as JSON beside the image, with the same name and `.json`. It asks before replacing an existing `.json`. It holds the numbers with the files' SHA-256 hashes, the parameters and the warnings, is what `xfersuite inline analyze` writes for the same files and parameters, and `xfersuite inline verify` checks it against the files.
+- XferSuite opens Inlinepositions files given on its command line, or dropped on its icon, merged in one Inline Positions window.
 
 ### Changed
 
 - Cleaned up code style issues flagged by CodeFactor (explicit parentheses in arithmetic and simpler empty checks). Nothing changes in how the tools behave.
+- Inline Positions warns when it opens data with stamp sites measured more than once, prints with an unusual number of rows, or `Yield_Measure`/`Alignment_Measure` values that XferPrint doesn't write. Every row is still counted, so no number changes. Rows skipped because they use decimal commas are named as such, instead of blamed on a file still being written.
+- Inline Positions computes every number it shows (counts, yields, medians, 3σ, each print's stats and entropy) in its tested library instead of in the window, where tests pin them to what 4.12 shows. No number changes.
 
 ## [4.12] - 2026-12-11
 

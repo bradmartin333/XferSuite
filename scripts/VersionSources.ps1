@@ -22,6 +22,9 @@ $VersionSources = @(
     @{ File = 'Setup\XferSuiteSetup.iss'
        Pattern = '(#define MyAppVersion ")([^"]*)(")'
        Format = { param($v) "$($v.Major).$($v.Minor)" } }
+    @{ File = 'XferSuite.Cli\XferSuite.Cli.fsproj'
+       Pattern = '(<Version>)([^<]*)(</Version>)'
+       Format = { param($v) "$($v.Major).$($v.Minor)" } }
 )
 
 $ChangelogPath = Join-Path $RepoRoot 'CHANGELOG.md'
