@@ -82,6 +82,37 @@ let ``parameters read back as they were written, from a result too`` () =
         Assert.Equal(Ok p, Report.parametersOf Report.defaults result))
 
 [<Fact>]
+let ``parameters with more than 6 decimals are written so they read back exactly`` () =
+    let p =
+        { Report.defaults with
+            ThresholdX = 1.2345678f
+            ThresholdY = 0.0000001f
+            TargetSigma = 0.1234567f
+            TargetYield = 99.5f
+            PrintThresholdX = 0.00012345678f
+            PrintThresholdY = 0.1f }
+
+    // Pinned text, as net472 and net10.0 must write the same
+    Assert.Equal(
+        "{\"thresholdXUm\":1.2345678,\"thresholdYUm\":1E-07,\"targetSigmaUm\":0.1234567,\"targetYieldPct\":99.5,"
+        + "\"filters\":[],\"printThresholdXUm\":0.00012345678,\"printThresholdYUm\":0.1,"
+        + "\"removeMedianError\":true,\"removeFittedTransform\":false}",
+        Json.compact (Report.parametersJson p)
+    )
+
+    withFile (mainFile ()) (fun path ->
+        let text = Report.resultText (Report.run [| path |] p) "5.0" at
+        let stored = Json.parse text
+        Assert.Equal(Ok p, Report.parametersOf Report.defaults stored)
+
+        let read =
+            match Report.parametersOf Report.defaults stored with
+            | Ok read -> read
+            | Error message -> failwith message
+
+        Assert.Empty(Report.differences stored (Report.result (Report.run [| path |] read) "5.0" at)))
+
+[<Fact>]
 let ``parameters that aren't given keep the starting values, and wrong ones are reported`` () =
     let partial = Json.parse "{\"thresholdXUm\": 1.5, \"somethingNew\": 1}"
     Assert.Equal(Ok { Report.defaults with ThresholdX = 1.5f }, Report.parametersOf Report.defaults partial)

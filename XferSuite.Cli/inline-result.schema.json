@@ -168,9 +168,9 @@
       "required": ["summaryUm", "threeSigmaUm"],
       "properties": {
         "summaryUm": {
-          "description": "The minimum, lower quartile, median, upper quartile and maximum, or null if no row passes",
+          "description": "The minimum, lower quartile, median, upper quartile and maximum, or null if no row passes. A number in the list is null if it can't be computed, as when a passing row has no error.",
           "oneOf": [
-            { "type": "array", "minItems": 5, "maxItems": 5, "items": { "type": "number" } },
+            { "type": "array", "minItems": 5, "maxItems": 5, "items": { "$ref": "#/$defs/numberOrNull" } },
             { "type": "null" }
           ]
         },

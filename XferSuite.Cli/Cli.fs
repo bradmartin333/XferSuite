@@ -355,7 +355,13 @@ let private verify (args: string list) (out: TextWriter) (err: TextWriter) (now:
     | extra :: _ -> usage (sprintf "%s is one file more than the result's inputs named %s" extra (Path.GetFileName extra))
     checkInputs err paths
     let run = Report.run (Array.ofList paths) p
-    let differences = Report.differences stored (Report.result run version now)
+
+    // A given file is matched to its input ignoring case, so compare it under the stored name
+    let named =
+        { run with
+            Files = Array.map2 (fun name (facts: Provenance.FileFacts) -> { facts with Name = name }) (Array.ofList names) run.Files }
+
+    let differences = Report.differences stored (Report.result named version now)
 
     let inputJson =
         List.zip3 inputs paths (List.ofArray run.Files)

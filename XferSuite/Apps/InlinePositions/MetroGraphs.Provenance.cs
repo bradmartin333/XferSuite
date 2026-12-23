@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Windows.Forms;
 using XferHelper;
 
 namespace XferSuite.Apps.InlinePositions
@@ -97,12 +98,28 @@ namespace XferSuite.Apps.InlinePositions
         /// Writes the result JSON beside an exported image, with the image's name and .json, from
         /// the data the window read. It is what xfersuite inline analyze writes for the same files
         /// and parameters, and xfersuite inline verify can check it against the files.
+        /// The save dialog only asks about the image, so this asks before replacing a .json.
         /// </summary>
         private void SaveResult(string imagePath)
         {
+            string resultPath = Path.ChangeExtension(imagePath, ".json");
+            if (File.Exists(resultPath) && MessageBox.Show(
+                    Path.GetFileName(resultPath) + " already exists." + Environment.NewLine + "Do you want to replace it?",
+                    "XferSuite", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+
             Report.Run run = Report.ofInput(_Input, ResultParameters());
-            File.WriteAllText(Path.ChangeExtension(imagePath, ".json"),
-                Report.resultText(run, AppVersion, DateTimeOffset.Now), new UTF8Encoding(false));
+            try
+            {
+                File.WriteAllText(resultPath, Report.resultText(run, AppVersion, DateTimeOffset.Now), new UTF8Encoding(false));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                MessageBox.Show(
+                    "The image was saved, but the result (" + Path.GetFileName(resultPath) + ") wasn't." +
+                    Environment.NewLine + Environment.NewLine + ex.Message,
+                    "XferSuite", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         /// <summary>A copy of the image with the lines written under it, wrapped to its width</summary>

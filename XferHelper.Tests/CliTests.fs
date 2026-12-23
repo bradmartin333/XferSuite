@@ -222,6 +222,29 @@ let ``verify finds the files beside the result, or as given, and matches`` () =
             File.Delete elsewhere)
 
 [<Fact>]
+let ``verify matches a file whose name differs only in case`` () =
+    inFolder [ "Inlinepositions.txt", mainFile () ] (fun folder ->
+        let original, r = Path.Combine(folder, "Inlinepositions.txt"), Path.Combine(folder, "r.json")
+        xfersuite [ "inline"; "analyze"; original; "--out"; r ] |> ignore
+        let upper = Path.Combine(folder, "copy", "INLINEPOSITIONS.TXT")
+        Directory.CreateDirectory(Path.GetDirectoryName upper) |> ignore
+        File.Copy(original, upper)
+
+        let status, stdout, _ = xfersuite [ "inline"; "verify"; r; upper ]
+        let result, v = verification stdout
+        Assert.Equal(Some(Json.Array []), Json.field "differences" v)
+        Assert.Equal("match", result)
+        Assert.Equal(Cli.Exit.Success, status)
+
+        // Found beside the result, where the file system ignores case
+        File.Delete original
+        File.Copy(upper, Path.Combine(folder, "INLINEPOSITIONS.TXT"))
+
+        if File.Exists original then
+            let status, _, _ = xfersuite [ "inline"; "verify"; r ]
+            Assert.Equal(Cli.Exit.Success, status))
+
+[<Fact>]
 let ``verify takes files with the same name in the order they were merged`` () =
     // XferPrint names every file Inlinepositions.txt, so merged runs come from different folders
     inFolder [] (fun folder ->
@@ -373,13 +396,20 @@ let ``results match the schema, which describes every field`` () =
         [ Metro.CSVschema
           TestData.normalLine 1 10.0 20.0 (1, 1, 1, 1) (1, 1) 999.0 999.0 " FAIL " " NA " 999.0 ]
 
-    inFolder [ "a.txt", mainFile (); "b.txt", secondFile (); "odd.txt", oddTokensFile (); "tiny.txt", tiny ] (fun folder ->
+    // A placed row whose Yield_Measure isn't PASS passes, even with no error
+    let noError =
+        [ Metro.CSVschema
+          TestData.normalLine 1 10.0 20.0 (1, 1, 1, 1) (1, 1) nan 0.001 " FAIL " " FAIL " 0.5 ]
+
+    inFolder [ "a.txt", mainFile (); "b.txt", secondFile (); "odd.txt", oddTokensFile (); "tiny.txt", tiny; "nan.txt", noError ] (fun folder ->
         let path name = Path.Combine(folder, name)
 
         for files, p in
             [ [| "a.txt"; "b.txt" |], Report.defaults
               [| "odd.txt" |], { Report.defaults with RemoveFittedTransform = true; Filters = [| [| "SR"; "<="; "5" |] |] }
               [| "tiny.txt" |], Report.defaults
+              [| "nan.txt" |], Report.defaults
+              [| "nan.txt" |], { Report.defaults with RemoveFittedTransform = true }
               [| "a.txt" |], { Report.defaults with Filters = [| [| "SR"; ">"; "1000" |] |] } ] do
             let result = Report.result (Report.run (Array.map path files) p) Cli.version at
             Assert.Equal<string list>([], problems schema schema "" result))

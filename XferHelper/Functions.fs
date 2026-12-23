@@ -1664,7 +1664,21 @@ module Report =
     let private time (t: DateTimeOffset) =
         Json.String(t.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", invariant))
 
-    let private single (x: float32) = Json.number (float x)
+    /// A float32 parameter that reads back as the same float32, so verify computes with the
+    /// value the result was made with. It has Json.number's 6 decimals if those are enough, and
+    /// otherwise the fewest digits that are. The digits are a double's, because .NET Framework
+    /// and current .NET format a float32 differently.
+    let private single (x: float32) =
+        let wide = float x
+
+        match Json.number wide with
+        | Json.Number rounded when float32 rounded <> x ->
+            // 9 significant digits always tell float32 values apart
+            seq { 1 .. 9 }
+            |> Seq.map (fun digits -> Double.Parse(wide.ToString("G" + string digits, invariant), invariant))
+            |> Seq.find (fun short -> float32 short = x)
+            |> Json.Number
+        | value -> value
 
     let private percent (n: int) (d: int) =
         if d = 0 then Json.Null else Json.number (100.0 * float n / float d)
